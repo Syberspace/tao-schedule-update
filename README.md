@@ -50,4 +50,8 @@ A successful run reaches the legacy cron and KSES check. The suite simulates cro
 
 ### GitHub Actions
 
-The Plugin tests workflow runs on pushes, pull requests and manual dispatch. Each job installs an isolated MySQL 8.4 site, checks PHP and JavaScript syntax, activates the plugin and runs the regression suite. It covers WordPress 6.8 with PHP 8.3 and WordPress 7.2 with PHP 8.3 through 8.6. A missing completion message fails the job even if WordPress exits with status zero.
+The Plugin tests workflow runs on pushes, pull requests, manual dispatch and daily at 03:27 UTC. GitHub enables scheduled runs and manual dispatch once the workflow is on the default branch. Each job checks PHP and JavaScript syntax, installs a disposable WordPress site, activates the plugin and runs the regression suite. A missing completion message fails the job even if WordPress exits with status zero.
+
+- MySQL 8.4 covers the latest maintenance releases of WordPress 6.8, 6.9, 7.0, 7.1 and 7.2 with PHP 8.3 through 8.6.
+- MariaDB 11.4 covers WordPress 6.8 with PHP 8.3 and WordPress 7.2 with PHP 8.6.
+- WordPress nightly with PHP 8.6 and the five pairings outside [core's compatibility table](https://make.wordpress.org/core/handbook/references/php-compatibility-and-wordpress-versions/) are advisory. Their failures leave the workflow passing if all required jobs succeed. Review the advisory list when updating the matrix.
