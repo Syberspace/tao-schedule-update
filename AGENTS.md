@@ -50,3 +50,15 @@ Manual and cron publication share a private post metadata key on the original. E
 ### Regression diagnostics
 
 The regression harness counts assertions directly, including checks inside output buffers. It writes a summary on shutdown, including partial counts on failure. Only external PHP deprecations in WordPress core or other plugins become deduplicated warnings. Plugin and test deprecations, unknown sources, warnings, notices and failed assertions remain strict. An advisory job can fail without blocking the workflow. Check its completion message and summary before claiming coverage. Run php tests/regression-policy.php to test the policy independently. Changes to tests/regression*.php also trigger extended coverage.
+
+### Code quality
+
+Use PHP 8.4 with Composer 2 and Node.js 24 for development tools. Run `composer install` and `npm ci --ignore-scripts` from the repository root. Commit both lockfiles when changing dependencies. The plugin does not load Composer or Node dependencies at runtime.
+
+- Run `composer validate --strict` and `composer lint` for the database API policy and WordPress Coding Standards. Run `composer lint:fix` for automatic PHP fixes, then review the diff and rerun lint. PHPCBF can exit with status 1 when it fixes files.
+- Run `composer compat` for PHPCompatibilityWP (PHP 8.3 and newer), and `composer analyse` for PHPStan level 5 against WordPress 6.8 stubs. The PHPCompatibility packages are pinned prereleases. Check their release notes before updating.
+- The PHPStan baseline records 12 findings in the plugin entry point. Eight concern the named cron arguments, one concerns passing a WP_Post to wp_update_post, and three concern defensive checks for unexpected insert, filter and deletion results. Review baseline changes individually and remove entries when no longer needed. Preserve the cron argument shape for existing events.
+- Use `npm run lint` and `npm run lint:fix` for JavaScript. Run `npm run lint:all` for both languages or `npm run watch` to recheck PHP and JavaScript on edits. ESLint uses the WordPress recommended configuration for browser code. Some transitive ESLint plugins still advertise older peer ranges. Keep checking the locked installation on Node 24.
+- Run `actionlint`, `shellcheck tests/ci/*.sh` and `git diff --check` before pushing. The database guard scans root plugin PHP files for direct database API usage and common SQL patterns. Review changes manually too, especially if introducing new source paths.
+- The Code quality workflow runs five required jobs on pushes and pull requests. Failed checks upload reports and available patches for seven days. Inspect the patch first. For a PHP patch, run `patch --dry-run -p0 < phpcbf.diff`, then `patch -p0 < phpcbf.diff`. For JavaScript use `git apply --check eslint.diff` before `git apply eslint.diff`.
+- Daily (04:17 UTC) and manually dispatched Composer and npm audits are advisory once the workflow is on the default branch. Run `composer audit --locked` and `npm audit --package-lock-only` locally.
