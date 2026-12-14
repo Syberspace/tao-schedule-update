@@ -9,6 +9,12 @@ if ( ! class_exists( 'TAO_ScheduleUpdate' ) ) {
 	require dirname( __DIR__ ) . '/tao-schedule-update.php';
 	TAO_ScheduleUpdate::init();
 }
+set_error_handler( static function ( $level, $message, $file, $line ) {
+	if ( error_reporting() & $level ) {
+		throw new ErrorException( $message, 0, $level, $file, $line );
+	}
+	return false;
+} );
 echo "WordPress $wp_version / PHP " . PHP_VERSION . "\n";
 function expect_tao( $condition, $case ) {
 	if ( ! $condition ) {
@@ -105,9 +111,10 @@ wp_trash_post( $copy );
 expect_tao( ! $next(), 'trash clears event' );
 wp_untrash_post( $copy );
 expect_tao( $stamp === $next() && 'tao_sc_publish' === get_post_status( $copy ), 'untrash restores event' );
-require_once ABSPATH . 'wp-admin/includes/template.php';
+require_once ABSPATH . 'wp-admin/includes/admin.php';
+set_current_screen( 'post' );
 ob_start();
-TAO_ScheduleUpdate::add_meta_boxes_page( 'post', get_post( $copy ) );
+do_action( 'add_meta_boxes', 'post', get_post( $copy ) );
 ob_end_clean();
 expect_tao( wp_script_is( 'tao_sc_publish-datepicker.js' ), 'datepicker registered' );
 ob_start();

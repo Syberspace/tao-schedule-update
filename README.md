@@ -25,3 +25,25 @@ Installation
 Like every Wordpress plugin either place it in wp-content/plugins or use the integrated plugin installer.
 
 
+
+## Phase 1 compatibility and testing
+
+The plugin targets WordPress 6.8+ and PHP 8.3+. See the [WordPress release archive](https://wordpress.org/download/releases/) and [PHP support schedule](https://www.php.net/supported-versions.php).
+
+Run the integration suite **only on a disposable WordPress site** with the plugin active, an administrator at user ID 1, WP_DEBUG enabled and automatic WP-Cron disabled. It creates users, posts, metadata, terms and events, changes options, and exercises deletion. Discard the database after testing. No Composer packages are required.
+
+From the WordPress root, run
+
+```sh
+php wp-content/plugins/tao-schedule-update/tests/regression.php
+```
+
+A successful run reaches the legacy cron and KSES check. The suite simulates cron with the original associative event arguments. For a separate concurrency check, pause a worker in the before_publish_post action and invoke publish_post for the same copy in a second PHP process. The second call should return false while the first finishes normally.
+
+### Scheduling behavior
+
+- Existing status, options, post metadata and cron event arguments remain in place. No migration is required.
+- The editor uses the site timezone. Invalid dates and skipped local times leave the prior schedule intact. Repeated local times use the first occurrence unless the stored timestamp already identifies the second.
+- Manual publication requires permission to edit both posts and publish that post type. Cron rechecks the copy author and recorded last editor. A failed one-shot event leaves the copy available for inspection and manual rescheduling.
+- The load_pubdate AJAX action expects postid and an _ajax_nonce generated for load_pubdate. The editor exposes this as TAOScheduleUpdate.nonce.
+- New copies track the original metadata keys so removing a copied field can remove it from the original. For legacy copies, destination-only fields are retained. The plugin excludes workflow, lock, trash and history keys. Rollback uses WordPress APIs and cannot undo arbitrary side effects of third-party hooks.
