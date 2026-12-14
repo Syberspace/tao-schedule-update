@@ -554,11 +554,14 @@ class TAO_ScheduleUpdate {
 			return false;
 		}
 
-		// copy meta and terms over to the new post.
-		self::copy_meta_and_terms( $post->ID, $new_post_id );
-
-		// and finally referencing the original post.
-		update_post_meta( $new_post_id, self::$_tao_publish_status . '_original', $original );
+		// Record which fields existed so later additions on the original survive.
+		$keys = array_keys( self::metadata( $post->ID ) );
+		if ( ! add_post_meta( $new_post_id, self::$_tao_publish_status . '_original', $original, true )
+			|| ! add_post_meta( $new_post_id, '_tao_sc_meta_keys', wp_slash( $keys ), true )
+			|| ! self::copy_meta_and_terms( $post->ID, $new_post_id ) ) {
+			wp_delete_post( $new_post_id, true );
+			return false;
+		}
 
 		/**
 		 * Fires when a post has been duplicated.
@@ -571,60 +574,103 @@ class TAO_ScheduleUpdate {
 		return $new_post_id;
 	}
 
-	/**
-	 * Copies meta and terms from one post to another
-	 *
-	 * @param int $source_post_id      the post from which to copy.
-	 * @param int $destination_post_id the post which will get the meta and terms.
-	 *
-	 * @return void
-	 */
-	public static function copy_meta_and_terms( $source_post_id, $destination_post_id ) {
-
-		$source_post = get_post( $source_post_id );
-		$destination_post = get_post( $destination_post_id );
-
-		// abort if any of the ids is not a post.
-		if ( ! $source_post || ! $destination_post ) { return;
-		}
-
-		/*
-		 * remove all meta from the destination,
-		 * initialize to emptyarray if not set to prevent error in foreach loop
-		 */
-		$dest_keys = get_post_custom_keys( $destination_post->ID ) ?: array();
-		foreach ( $dest_keys as $key ) {
-			delete_post_meta( $destination_post->ID, $key );
-		}
-
-		// now for copying the metadata to the new post.
-		$meta_keys = get_post_custom_keys( $source_post->ID ) ?: array();
-		foreach ( $meta_keys as $key ) {
-			$meta_values = get_post_custom_values( $key, $source_post->ID );
-			foreach ( $meta_values as $value ) {
-				$value = maybe_unserialize( $value );
-				add_post_meta( $destination_post->ID, $key, $value );
+	private static function metadata( $id ) {
+		$skip = array(
+			'tao_sc_publish_original', 'tao_sc_publish_pubdate', '_tao_sc_meta_keys',
+			'_edit_lock', '_edit_last', '_wp_old_slug', '_wp_old_date', '_wp_desired_post_slug',
+			'_wp_trash_meta_status', '_wp_trash_meta_time', '_wp_trash_meta_comments_status',
+		);
+		$fields = array();
+		foreach ( get_post_custom_keys( $id ) ?: array() as $key ) {
+			if ( ! in_array( strtolower( $key ), $skip, true ) ) {
+				$fields[ $key ] = get_post_meta( $id, $key );
 			}
 		}
-
-		// and now for copying the terms.
-		$taxonomies = get_object_taxonomies( $source_post->post_type );
-		foreach ( $taxonomies as $taxonomy ) {
-			$post_terms = wp_get_object_terms( $source_post->ID, $taxonomy, array(
-				'orderby' => 'term_order',
-			) );
-			$terms = array();
-			foreach ( $post_terms as $term ) {
-				$terms[] = $term->slug;
-			}
-			// reset taxonomy to empty.
-			wp_set_object_terms( $destination_post->ID, null, $taxonomy );
-			// then add new terms.
-			$what = wp_set_object_terms( $destination_post->ID, $terms, $taxonomy );
-		}
-
+		return $fields;
 	}
 
+	private static function replace_field( $id, $key, $values ) {
+		if ( metadata_exists( 'post', $id, $key ) && ! delete_post_meta( $id, wp_slash( $key ) ) ) {
+			return false;
+		}
+		foreach ( $values as $value ) {
+			if ( ! add_post_meta( $id, wp_slash( $key ), wp_slash( $value ) ) ) {
+				return false;
+			}
+		}
+		return true;
+	}
+
+	/** Read every taxonomy before making any changes. */
+	private static function snapshot( $id, $type ) {
+		$terms = array();
+		foreach ( get_object_taxonomies( $type ) as $taxonomy ) {
+			$ids = wp_get_object_terms( $id, $taxonomy, array( 'orderby' => 'term_order', 'fields' => 'ids' ) );
+			if ( is_wp_error( $ids ) ) {
+				return false;
+			}
+			$terms[ $taxonomy ] = array_map( 'intval', $ids );
+		}
+		return array( 'terms' => $terms, 'fields' => self::metadata( $id ) );
+	}
+
+	private static function restore( $id, $undo ) {
+		foreach ( $undo['fields'] as $key => $values ) {
+			self::replace_field( $id, (string) $key, $values );
+		}
+		foreach ( $undo['terms'] as $taxonomy => $ids ) {
+			wp_set_object_terms( $id, $ids, $taxonomy );
+		}
+	}
+
+	public static function copy_meta_and_terms( $source_post_id, $destination_post_id ) {
+		$undo = array();
+		return self::sync( $source_post_id, $destination_post_id, $undo );
+	}
+
+	private static function sync( $from, $to, &$undo ) {
+		if ( ! $from || ! $to || (int) $from === (int) $to || ! get_post_type( $from )
+			|| get_post_type( $from ) !== get_post_type( $to ) ) {
+			return false;
+		}
+		$source = self::snapshot( $from, get_post_type( $from ) );
+		$dest = self::snapshot( $to, get_post_type( $to ) );
+		if ( ! $source || ! $dest ) {
+			return false;
+		}
+		$undo = array( 'terms' => array(), 'fields' => array() );
+		foreach ( $source['terms'] as $taxonomy => $ids ) {
+			if ( $ids === $dest['terms'][ $taxonomy ] ) {
+				continue;
+			}
+			$undo['terms'][ $taxonomy ] = $dest['terms'][ $taxonomy ];
+			$result = wp_set_object_terms( $to, $ids, $taxonomy );
+			if ( is_wp_error( $result ) || count( $result ) !== count( $ids ) ) {
+				self::restore( $to, $undo );
+				return false;
+			}
+		}
+		// Legacy copies have no baseline. Never infer deletions for them.
+		if ( self::$_tao_publish_status !== get_post_status( $to ) ) {
+			foreach ( (array) get_post_meta( $from, '_tao_sc_meta_keys', true ) as $key ) {
+				if ( is_scalar( $key ) && isset( $dest['fields'][ $key ] ) ) {
+					$source['fields'][ $key ] ??= array();
+				}
+			}
+		}
+		foreach ( $source['fields'] as $key => $values ) {
+			$previous = $dest['fields'][ $key ] ?? array();
+			if ( $values === $previous ) {
+				continue;
+			}
+			$undo['fields'][ $key ] = $previous;
+			if ( ! self::replace_field( $to, (string) $key, $values ) ) {
+				self::restore( $to, $undo );
+				return false;
+			}
+		}
+		return true;
+	}
 
 	/**
 	 * Saves a post's publishing date.
