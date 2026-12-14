@@ -26,7 +26,7 @@
         "test:unit": "phpunit --testsuite unit",
         "test:integration": "phpunit --testsuite integration",
         "test:branches": "@php -d auto_prepend_file=tests/coverage-filter.php -d memory_limit=512M vendor/bin/phpunit --path-coverage --colors=never --coverage-text --coverage-html quality-reports/branches",
-        "test:coverage": "phpunit --coverage-clover quality-reports/clover.xml --coverage-html quality-reports/html --coverage-text",
+        "test:coverage": "@php -d auto_prepend_file=tests/coverage-filter.php -d memory_limit=512M vendor/bin/phpunit --path-coverage --coverage-clover quality-reports/clover.xml --coverage-html quality-reports/html --coverage-text",
         "lint": ["@php tests/ci/check-database-api.php", "phpcs -s"],
         "lint:fix": "phpcbf",
         "compat": "phpcs -s --standard=PHPCompatibilityWP --runtime-set testVersion 8.3- --extensions=php tao-schedule-update.php options.php tests",

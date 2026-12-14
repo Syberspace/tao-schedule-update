@@ -1,8 +1,8 @@
 tao-schedule-update
 ====================
 
-[![PHP line coverage 99.64%](https://img.shields.io/badge/PHP_line_coverage-99.64%25-brightgreen)](https://github.com/Syberspace/tao-schedule-update/actions/runs/49198948500)
-[![PHP branch coverage 93.10%](https://img.shields.io/badge/PHP_branch_coverage-93.10%25-green)](https://github.com/Syberspace/tao-schedule-update/actions/runs/49198948434)
+[![PHP line coverage](https://raw.githubusercontent.com/Syberspace/tao-schedule-update/coverage-badges/modernization/wordpress-7.2/line.svg)](https://github.com/Syberspace/tao-schedule-update/blob/coverage-badges/modernization/wordpress-7.2/README.md)
+[![PHP branch coverage](https://raw.githubusercontent.com/Syberspace/tao-schedule-update/coverage-badges/modernization/wordpress-7.2/branch.svg)](https://github.com/Syberspace/tao-schedule-update/blob/coverage-badges/modernization/wordpress-7.2/README.md)
 
 A simple Wordpress Plugin to Schedule Content Updates
 

@@ -3,7 +3,7 @@
 ## Working on Phase 1
 
 - Use `Syberspace/tao-schedule-update` and branch `modernization/wordpress-7.2`, based on version 1.15. Keep commits focused. Leave `master` unchanged and avoid opening pull requests or publishing releases unless the maintainer requests it.
-- Keep modernization notes here. Keep readme.txt at version 1.15. The README.md coverage badges are snapshots. Refresh both percentages and run links together from successful GitHub Actions runs when coverage changes. Phase 1 requires WordPress 6.8 and PHP 8.3 at minimum and has been tested through WordPress 7.2.
+- Keep modernization notes here. Keep readme.txt at version 1.15. The README.md badges track successful Core compatibility runs on modernization/wordpress-7.2. CI writes only generated SVGs and a report link under that branch name on coverage-badges. Keep the publication allowlist and README paths aligned when adding another branch. Phase 1 requires WordPress 6.8 and PHP 8.3 at minimum and has been tested through WordPress 7.2.
 - Preserve the MIT license, existing identifiers, settings, hooks and filters. Use common WordPress API functions. Avoid direct SQL, internal core classes and new runtime dependencies.
 - Add regression coverage for significant fixes. Make routine implementation decisions independently and ask the maintainer about consequential architectural, behavioral or design changes.
 
@@ -59,7 +59,7 @@ Manual and cron publication share a private post metadata key on the original. E
 
 ### Regression diagnostics
 
-CI runs PHPUnit in random order and continues after individual failures. Every regression job checks the JUnit case count against test discovery and uploads results for seven days. The WordPress 7.2, PHP 8.4, MySQL 8.4 job enforces 95% overall plugin line coverage and publishes HTML and Clover reports. The two redirect exits run in separate workers. Editor jobs report date picker function coverage separately.
+CI runs PHPUnit in random order and continues after individual failures. Every regression job checks the JUnit case count against test discovery and uploads results for seven days. The WordPress 7.2, PHP 8.4, MySQL 8.4 job enforces 95% overall plugin line coverage and publishes the phpunit-coverage artifact with HTML, Clover and both coverage badges. The two redirect exits run in separate workers. Editor jobs report date picker function coverage separately.
 
 Branch and mutation diagnostics are advisory. They run on Mondays, on manual dispatch and on configuration changes. Neither path counts nor mutation scores block the compatibility matrix.
 
