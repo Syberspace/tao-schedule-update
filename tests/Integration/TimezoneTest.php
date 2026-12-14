@@ -14,14 +14,9 @@ final class TimezoneTest extends WordPressTestCase {
 		self::assertStringContainsString( $offset, TAO_ScheduleUpdate::get_pubdate( strtotime( '2025-01-15 UTC' ) ) );
 	}
 
-	public function test_half_hour_dst_gap_rejects_nonexistent_local_time(): void {
-		update_option( 'timezone_string', 'Australia/Lord_Howe' );
-		$this->fillScheduleForm();
-		$year = (int) gmdate( 'Y' ) + 1;
-		$_POST[ self::DATE ] = gmdate( 'd.m.Y', strtotime( "first sunday of October $year UTC" ) );
-		$_POST[ self::DATE . '_time_hrs' ] = '02';
-		$_POST[ self::DATE . '_time_mins' ] = '15';
-		$this->captureExit( $this->save(...) );
-		self::assertFalse( $this->nextEvent() );
+	public function test_fractional_offset_west_of_utc(): void {
+		update_option( 'timezone_string', '' );
+		$this->hook( 'pre_option_gmt_offset', static fn() => -3.5 );
+		self::assertStringContainsString( 'UTC-0330', TAO_ScheduleUpdate::get_pubdate( time() ) );
 	}
 }

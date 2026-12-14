@@ -1,5 +1,5 @@
 <?php
-final class AdminInterfaceTest extends WordPressTestCase {
+final class AdminInterfaceTest extends ScheduledUpdateTestCase {
 	public function test_actions_include_post_scoped_nonces(): void {
 		$original = apply_filters( 'post_row_actions', [], get_post( $this->original ) );
 		$copy = apply_filters( 'post_row_actions', [], get_post( $this->copy ) );

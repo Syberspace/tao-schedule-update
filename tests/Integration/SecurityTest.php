@@ -1,10 +1,5 @@
 <?php
-final class SecurityTest extends WordPressTestCase {
-	public function test_settings_discard_invalid_and_unrecognized_values(): void {
-		$input = [ 'tsu_visible' => [], 'tsu_nodate' => 'bogus', 'extra' => 'bad' ];
-		self::assertSame( [ 'tsu_nodate' => 'nothing' ], TAO_ScheduleUpdate_Options::sanitize( $input ) );
-	}
-
+final class SecurityTest extends ScheduledUpdateTestCase {
 	public function test_copy_cannot_be_used_as_another_destination(): void {
 		self::assertTrue( is_protected_meta( 'tao_sc_publish_original', 'post' ) );
 		self::assertFalse( TAO_ScheduleUpdate::create_publishing_post( get_post( $this->copy ) ) );
@@ -29,11 +24,6 @@ final class SecurityTest extends WordPressTestCase {
 	public function test_ajax_rejects_missing_nonce(): void {
 		$_REQUEST = [ 'postid' => (string) $this->copy ];
 		self::assertSame( '', $this->captureExit( TAO_ScheduleUpdate::load_pubdate(...), 403 ) );
-	}
-
-	public function test_malformed_admin_nonce_is_forbidden(): void {
-		$_REQUEST = [ 'post' => (string) $this->copy, 'n' => [] ];
-		$this->captureExit( TAO_ScheduleUpdate::admin_action_workflow_publish_now(...), 403 );
 	}
 
 	public function test_contributor_cannot_manage_own_pending_publication(): void {

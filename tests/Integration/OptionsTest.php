@@ -2,19 +2,23 @@
 use PHPUnit\Framework\Attributes\DataProvider;
 
 final class OptionsTest extends WordPressTestCase {
+	public function test_settings_discard_invalid_and_unrecognized_values(): void {
+		$input = [ 'tsu_visible' => [], 'tsu_nodate' => 'bogus', 'extra' => 'bad' ];
+		self::assertSame( [ 'tsu_nodate' => 'nothing' ], TAO_ScheduleUpdate_Options::sanitize( $input ) );
+	}
+
 	public static function preferences(): iterable {
 		foreach ( [ 'nothing', 'publish' ] as $policy ) {
-			foreach ( [ false, true ] as $visible ) {
-				foreach ( [ false, true ] as $recursive ) {
-					$name = $policy . ( $visible ? ' public' : ' hidden' ) . ( $recursive ? ' recursive' : ' single' );
-					yield $name => [ $policy, $visible, $recursive ];
-				}
-			}
+			$base = [ 'tsu_nodate' => $policy ];
+			yield "$policy default" => [ $base ];
+			yield "$policy visible" => [ $base + [ 'tsu_visible' => 'on' ] ];
+			yield "$policy recursive" => [ $base + [ 'tsu_recursive' => 'on' ] ];
+			yield "$policy both" => [ $base + [ 'tsu_visible' => 'on', 'tsu_recursive' => 'on' ] ];
 		}
 	}
 
 	#[DataProvider( 'preferences' )]
-	public function test_registered_settings_round_trip( string $policy, bool $visible, bool $recursive ): void {
+	public function test_registered_settings_round_trip( array $expected ): void {
 		global $wp_settings_sections, $wp_settings_fields, $title;
 		$before = [ $wp_settings_sections, $wp_settings_fields, $title ];
 		$title = '<em>Schedule</em>';
@@ -22,13 +26,7 @@ final class OptionsTest extends WordPressTestCase {
 			TAO_ScheduleUpdate_Options::init();
 			$setting = get_registered_settings()['tsu_options'];
 			self::assertSame( 'tao_schedule_update', $setting['group'] );
-			$expected = [ 'tsu_nodate' => $policy ];
-			if ( $visible ) {
-				$expected['tsu_visible'] = 'on';
-			}
-			if ( $recursive ) {
-				$expected['tsu_recursive'] = 'on';
-			}
+			$policy = $expected['tsu_nodate'];
 			update_option( 'tsu_options', $expected + [ 'extra' => '<script>' ] );
 			TAO_ScheduleUpdate_Options::load_options();
 			self::assertSame( $expected, get_option( 'tsu_options' ) );
@@ -38,9 +36,9 @@ final class OptionsTest extends WordPressTestCase {
 			self::assertStringContainsString( '&lt;em&gt;Schedule&lt;/em&gt;', $html );
 			self::assertStringContainsString( 'name="_wpnonce"', $html );
 			self::assertMatchesRegularExpression( '/value="' . $policy . '"\s+selected=/', $html );
-			foreach ( [ 'tsu_visible' => $visible, 'tsu_recursive' => $recursive ] as $name => $enabled ) {
+			foreach ( [ 'tsu_visible', 'tsu_recursive' ] as $name ) {
 				self::assertSame( 1, preg_match( '/<input id="' . $name . '"[^>]*>/', $html, $match ) );
-				self::assertSame( $enabled, str_contains( $match[0], 'checked=' ) );
+				self::assertSame( isset( $expected[ $name ] ), str_contains( $match[0], 'checked=' ) );
 			}
 		} finally {
 			unregister_setting( 'tao_schedule_update', 'tsu_options' );

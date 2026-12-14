@@ -3,7 +3,7 @@ use PHPUnit\Framework\Attributes\DataProvider;
 
 final class AdminRedirect extends RuntimeException {}
 
-final class AdminActionTest extends WordPressTestCase {
+final class AdminActionTest extends ScheduledUpdateTestCase {
 	private const CREATE = 'workflow_copy_to_publish';
 	private const PUBLISH = 'workflow_publish_now';
 
@@ -47,7 +47,7 @@ final class AdminActionTest extends WordPressTestCase {
 
 	public static function invalidRequests(): iterable {
 		foreach ( [ self::CREATE, self::PUBLISH ] as $action ) {
-			foreach ( [ 'missing nonce', 'wrong scope', 'expired', 'missing ID', 'invalid ID' ] as $case ) {
+			foreach ( [ 'missing nonce', 'malformed nonce', 'missing ID', 'malformed ID', 'wrong scope', 'expired' ] as $case ) {
 				yield "$action $case" => [ $action, $case ];
 			}
 		}
@@ -56,23 +56,18 @@ final class AdminActionTest extends WordPressTestCase {
 	#[DataProvider( 'invalidRequests' )]
 	public function test_invalid_request_is_rejected_before_writes( string $action, string $case ): void {
 		$id = self::CREATE === $action ? $this->original : $this->copy;
-		$this->request( $action, $id );
-		switch ( $case ) {
-			case 'missing nonce':
-				unset( $_REQUEST['n'] );
-				break;
-			case 'wrong scope':
-				$_REQUEST['n'] = wp_create_nonce( $action . ( $id + 1 ) );
-				break;
-			case 'expired':
-				$this->hook( 'nonce_life', static fn() => 60 );
-				break;
-			case 'missing ID':
-				unset( $_REQUEST['post'] );
-				break;
-			case 'invalid ID':
-				$_REQUEST['post'] = [ $id ];
-				break;
+		$post = [ 'post' => (string) $id ];
+		$nonce = [ 'n' => wp_create_nonce( $action . $id ) ];
+		$_REQUEST = match ( $case ) {
+			'missing nonce' => $post,
+			'malformed nonce' => $post + [ 'n' => [] ],
+			'missing ID' => $nonce,
+			'malformed ID' => $nonce + [ 'post' => [] ],
+			'wrong scope' => $post + [ 'n' => wp_create_nonce( $action . ( $id + 1 ) ) ],
+			'expired' => $post + $nonce,
+		};
+		if ( 'expired' === $case ) {
+			$this->hook( 'nonce_life', static fn() => 60 );
 		}
 		$this->captureExit( [ TAO_ScheduleUpdate::class, 'admin_action_' . $action ], 403 );
 		self::assertSame( 'Original', get_the_title( $this->original ) );

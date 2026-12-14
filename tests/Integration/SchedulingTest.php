@@ -1,7 +1,7 @@
 <?php
 use PHPUnit\Framework\Attributes\DataProvider;
 
-final class SchedulingTest extends WordPressTestCase {
+final class SchedulingTest extends ScheduledUpdateTestCase {
 	public function test_new_schedule_uses_first_occurrence_of_repeated_hour(): void {
 		$first = $this->schedule();
 		self::assertSame( $first, $this->nextEvent() );
@@ -118,6 +118,17 @@ final class SchedulingTest extends WordPressTestCase {
 		$this->schedule();
 		$_POST[ self::DATE ] = '01.01.2000';
 		$this->save();
+		self::assertFalse( $this->nextEvent() );
+	}
+
+	public function test_half_hour_dst_gap_rejects_nonexistent_local_time(): void {
+		update_option( 'timezone_string', 'Australia/Lord_Howe' );
+		$this->fillScheduleForm();
+		$year = (int) gmdate( 'Y' ) + 1;
+		$_POST[ self::DATE ] = gmdate( 'd.m.Y', strtotime( "first sunday of October $year UTC" ) );
+		$_POST[ self::DATE . '_time_hrs' ] = '02';
+		$_POST[ self::DATE . '_time_mins' ] = '15';
+		$this->captureExit( $this->save(...) );
 		self::assertFalse( $this->nextEvent() );
 	}
 }

@@ -1,5 +1,5 @@
 <?php
-final class LockingTest extends WordPressTestCase {
+final class LockingTest extends ScheduledUpdateTestCase {
 	private function claim( int $seconds = HOUR_IN_SECONDS ): string {
 		return ( time() + $seconds ) . ':' . wp_generate_uuid4();
 	}

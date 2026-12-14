@@ -1,5 +1,5 @@
 <?php
-final class MetadataTest extends WordPressTestCase {
+final class MetadataTest extends ScheduledUpdateTestCase {
 	public function test_incomplete_copy_is_removed_when_pointer_write_fails(): void {
 		$this->hook( 'add_post_metadata', static function ( $pre, $id, $key ) use ( &$partial ) {
 			if ( 'tao_sc_publish_original' === $key ) {

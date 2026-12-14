@@ -1,7 +1,7 @@
 <?php
 use PHPUnit\Framework\Attributes\DataProvider;
 
-final class PublishingTest extends WordPressTestCase {
+final class PublishingTest extends ScheduledUpdateTestCase {
 	protected function prepareOriginal(): void {
 		add_post_meta( $this->original, '_edit_lock', 'keep' );
 		add_post_meta( $this->original, 'remove_me', 'old' );

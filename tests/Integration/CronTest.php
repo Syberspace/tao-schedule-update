@@ -1,5 +1,5 @@
 <?php
-final class CronTest extends WordPressTestCase {
+final class CronTest extends ScheduledUpdateTestCase {
 	protected function setUp(): void {
 		parent::setUp();
 		delete_post_meta( $this->copy, '_tao_sc_meta_keys' );

@@ -1,5 +1,5 @@
 <?php
-final class TaxonomyTest extends WordPressTestCase {
+final class TaxonomyTest extends ScheduledUpdateTestCase {
 	public function test_removal_and_assignment_across_taxonomies(): void {
 		$category = $this->category();
 		$tag = wp_insert_term( wp_generate_uuid4(), 'post_tag' )['term_id'];
