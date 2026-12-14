@@ -1,0 +1,97 @@
+<?php
+use PHPUnit\Framework\Attributes\DataProvider;
+
+final class AdminRedirect extends RuntimeException {}
+
+final class AdminActionTest extends WordPressTestCase {
+	private const CREATE = 'workflow_copy_to_publish';
+	private const PUBLISH = 'workflow_publish_now';
+
+	private function request( string $action, int $id ): void {
+		$_REQUEST = [ 'post' => (string) $id, 'n' => wp_create_nonce( $action . $id ) ];
+	}
+
+	private function redirect( callable $action ): string {
+		// Interrupt before WordPress sends headers and the handler exits PHP.
+		$this->hook( 'wp_redirect', static function ( $url, $status ) {
+			throw new AdminRedirect( $url, $status );
+		}, 2 );
+		try {
+			$action();
+			self::fail( 'Expected a redirect' );
+		} catch ( AdminRedirect $redirect ) {
+			self::assertSame( 302, $redirect->getCode() );
+			return $redirect->getMessage();
+		}
+	}
+
+	public function test_create_redirects_to_new_copy_editor(): void {
+		$this->request( self::CREATE, $this->original );
+		$this->hook( 'TAO_ScheduleUpdate\create_publishing_post', function ( $id ) use ( &$created ) {
+			$this->trackPost( $id );
+			$created = $id;
+		} );
+
+		$url = $this->redirect( TAO_ScheduleUpdate::admin_action_workflow_copy_to_publish(...) );
+		self::assertIsInt( $created );
+		self::assertSame( admin_url( 'post.php?action=edit&post=' . $created ), $url );
+		self::assertSame( 'tao_sc_publish', get_post_status( $created ) );
+	}
+
+	public function test_publish_redirects_to_original_post_type_list(): void {
+		$this->request( self::PUBLISH, $this->copy );
+		$url = $this->redirect( TAO_ScheduleUpdate::admin_action_workflow_publish_now(...) );
+		self::assertSame( admin_url( 'edit.php?post_type=post' ), $url );
+		self::assertNull( get_post( $this->copy ) );
+	}
+
+	public static function invalidRequests(): iterable {
+		foreach ( [ self::CREATE, self::PUBLISH ] as $action ) {
+			foreach ( [ 'missing nonce', 'wrong scope', 'expired', 'missing ID', 'invalid ID' ] as $case ) {
+				yield "$action $case" => [ $action, $case ];
+			}
+		}
+	}
+
+	#[DataProvider( 'invalidRequests' )]
+	public function test_invalid_request_is_rejected_before_writes( string $action, string $case ): void {
+		$id = self::CREATE === $action ? $this->original : $this->copy;
+		$this->request( $action, $id );
+		switch ( $case ) {
+			case 'missing nonce':
+				unset( $_REQUEST['n'] );
+				break;
+			case 'wrong scope':
+				$_REQUEST['n'] = wp_create_nonce( $action . ( $id + 1 ) );
+				break;
+			case 'expired':
+				$this->hook( 'nonce_life', static fn() => 60 );
+				break;
+			case 'missing ID':
+				unset( $_REQUEST['post'] );
+				break;
+			case 'invalid ID':
+				$_REQUEST['post'] = [ $id ];
+				break;
+		}
+		$this->captureExit( [ TAO_ScheduleUpdate::class, 'admin_action_' . $action ], 403 );
+		self::assertSame( 'Original', get_the_title( $this->original ) );
+		self::assertNotNull( get_post( $this->copy ) );
+	}
+
+	public function test_valid_nonces_cannot_override_contributor_permissions(): void {
+		wp_set_current_user( $this->contributor() );
+		$this->request( self::CREATE, $this->original );
+		$this->captureExit( TAO_ScheduleUpdate::admin_action_workflow_copy_to_publish(...) );
+		$this->request( self::PUBLISH, $this->copy );
+		$this->captureExit( TAO_ScheduleUpdate::admin_action_workflow_publish_now(...) );
+		self::assertNotNull( get_post( $this->copy ) );
+	}
+
+	public function test_insert_failure_leaves_original_unchanged(): void {
+		$this->request( self::CREATE, $this->original );
+		$this->hook( 'wp_insert_post_empty_content', static fn() => true );
+		$this->captureExit( TAO_ScheduleUpdate::admin_action_workflow_copy_to_publish(...) );
+		self::assertSame( 'publish', get_post_status( $this->original ) );
+	}
+}
