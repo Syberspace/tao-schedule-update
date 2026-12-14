@@ -15,6 +15,8 @@
  * @package tao
  */
 
+defined( 'ABSPATH' ) || exit;
+
 /**
  * TAO Schedule Update main class
  */
@@ -104,7 +106,8 @@ class TAO_ScheduleUpdate {
 	 */
 	public static function load_pubdate() {
 		$id = self::request_id( 'postid' );
-		if ( ! $id || ! is_string( $_REQUEST['_ajax_nonce'] ?? null ) || ! check_ajax_referer( 'load_pubdate', '_ajax_nonce', false )
+		if ( ! $id || ! is_string( $_REQUEST['_ajax_nonce'] ?? null )
+			|| ! check_ajax_referer( 'load_pubdate', '_ajax_nonce', false )
 			|| ! current_user_can( 'edit_post', $id ) ) {
 			wp_die( '-1', '', array( 'response' => 403 ) );
 		}
@@ -117,7 +120,7 @@ class TAO_ScheduleUpdate {
 
 	private static function request_id( $key ) {
 		$value = $_REQUEST[ $key ] ?? '';
-		return is_string( $value ) && preg_match( '/^[0-9]+$/D', $value ) ? (int) $value : 0;
+		return is_string( $value ) ? (int) filter_var( $value, FILTER_VALIDATE_INT, array( 'options' => array( 'min_range' => 1 ) ) ) : 0;
 	}
 
 	private static function original( $copy ) {
@@ -150,7 +153,7 @@ class TAO_ScheduleUpdate {
 
 	private static function allowed( $post, $creating = false, $user_id = 0 ) {
 		$user_id = $user_id ?: get_current_user_id();
-		if ( ! $user_id || ! $post || 'trash' === $post->post_status ) {
+		if ( ! $user_id || ! ( $post instanceof WP_Post ) || 'trash' === $post->post_status ) {
 			return false;
 		}
 		$type = get_post_type_object( $post->post_type );
@@ -380,9 +383,9 @@ class TAO_ScheduleUpdate {
 		echo '<style> #duplicate-action, #delete-action, #minor-publishing-actions, #misc-publishing-actions, #preview-action {display:none;} </style>'; // WPCS: XSS okay.
 
 		wp_enqueue_script( 'jquery-ui-datepicker' );
-		$url = '//ajax.googleapis.com/ajax/libs/jqueryui/1.10.3/themes/blitzer/jquery-ui.min.css';
+		$url = 'https://ajax.googleapis.com/ajax/libs/jqueryui/1.10.3/themes/blitzer/jquery-ui.min.css';
 		wp_enqueue_style( 'jquery-ui-blitzer', $url );
-		wp_enqueue_script( self::$_tao_publish_status . '-datepicker.js', plugins_url( 'js/publish-datepicker.js', __FILE__ ), array( 'jquery-ui-datepicker' ) );
+		wp_enqueue_script( self::$_tao_publish_status . '-datepicker.js', plugins_url( 'js/publish-datepicker.js', __FILE__ ), array( 'jquery-ui-datepicker' ), (string) filemtime( __DIR__ . '/js/publish-datepicker.js' ) );
 
 		global $wp_locale;
 		$months = array_values( $wp_locale->month );
@@ -429,7 +432,7 @@ class TAO_ScheduleUpdate {
 		if ( is_numeric( $stamp ) ) {
 			$dateo = $dateo->setTimestamp( (int) $stamp );
 		}
-		$blank = ! $stamp && 'nothing' === TAO_ScheduleUpdate_Options::get( 'tsu_nodate' );
+		$blank = ! $stamp && 'publish' !== TAO_ScheduleUpdate_Options::get( 'tsu_nodate' );
 		$date = $blank ? '' : wp_date( get_option( 'date_format' ), $dateo->getTimestamp() );
 		$date2 = $blank ? '' : $dateo->format( 'd.m.Y' );
 ?>
@@ -439,6 +442,9 @@ class TAO_ScheduleUpdate {
 			<label class="screen-reader-text" for="<?php echo esc_attr( $metaname ); ?>"><?php esc_html_e( 'Releasedate', 'tao-scheduleupdate-td' ); ?></label>
 			<input type="hidden" name="<?php echo esc_attr( $metaname ); ?>" id="<?php echo esc_attr( $metaname ); ?>" value="<?php echo esc_attr( $date2 ); ?>"/>
 			<input type="text" class="widefat" name="<?php echo esc_attr( $metaname ); ?>_display" id="<?php echo esc_attr( $metaname ); ?>_display" value="<?php echo esc_attr( $date ); ?>"/>
+			<?php if ( 'publish' !== TAO_ScheduleUpdate_Options::get( 'tsu_nodate' ) ) : ?>
+				<button type="button" class="button-link" id="tao-clear-date"><?php esc_html_e( 'Clear date', 'tao-scheduleupdate-td' ); ?></button>
+			<?php endif; ?>
 			<p>
 				<strong><?php esc_html_e( 'Time', 'tao-scheduleupdate-td' ); ?></strong>
 			</p>
@@ -464,7 +470,7 @@ class TAO_ScheduleUpdate {
 				<div id="pastmsg" style="color:red; display:none;">
 					<?php
 					echo esc_html__( 'The releasedate is in the past.', 'tao-scheduleupdate-td' );
-					if ( TAO_ScheduleUpdate_Options::get( 'tsu_nodate' ) === 'nothing' ) {
+					if ( 'publish' !== TAO_ScheduleUpdate_Options::get( 'tsu_nodate' ) ) {
 						echo esc_html__( 'This post will not be published.', 'tao-scheduleupdate-td' );
 					} else {
 						echo esc_html__( 'This post will be published 5 minutes from now.', 'tao-scheduleupdate-td' );
@@ -497,11 +503,7 @@ class TAO_ScheduleUpdate {
 	}
 
 	/**
-	 * Prevents scheduled updates to switch to other post states.
-	 *
-	 * Prevents post with the state 'scheduled update' to switch to published after being saved
-	 * clears cron hook if post is trashed
-	 * restores cron hook if post us un-trashed
+	 * Clear or restore the existing event when a scheduled copy moves through trash.
 	 *
 	 * @param string $new_status the post's new status.
 	 * @param string $old_status the post's old status.
@@ -638,7 +640,7 @@ class TAO_ScheduleUpdate {
 	}
 
 	private static function sync( $from, $to, &$undo ) {
-		if ( ! $from || ! $to || (int) $from === (int) $to || ! get_post_type( $from )
+		if ( (int) $from <= 0 || (int) $to <= 0 || (int) $from === (int) $to || ! get_post_type( $from )
 			|| get_post_type( $from ) !== get_post_type( $to ) ) {
 			return false;
 		}
@@ -810,7 +812,8 @@ class TAO_ScheduleUpdate {
 		$post->guid = $orig->guid;
 		$post->post_parent = $orig->post_parent;
 		$post->post_status = $orig->post_status;
-		$post_date = current_time( 'mysql' );
+		$now = current_datetime();
+		$post_date = $now->format( 'Y-m-d H:i:s' );
 
 		/**
 		 * Filter the new posts' post date
@@ -829,7 +832,10 @@ class TAO_ScheduleUpdate {
 			return false;
 		}
 		$post->post_date = $post_date;
-		$post->post_date_gmt = get_gmt_from_date( $post_date );
+		// Preserve the actual instant even during the second occurrence of a local hour.
+		$post->post_date_gmt = $post_date === $now->format( 'Y-m-d H:i:s' )
+			? gmdate( 'Y-m-d H:i:s', $now->getTimestamp() )
+			: get_gmt_from_date( $post_date );
 
 		$undo = array();
 		if ( ! self::sync( $post_id, $orig->ID, $undo ) ) {

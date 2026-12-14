@@ -12,7 +12,12 @@ jQuery( document ).ready( function( $ ) {
 		altFormat: 'dd.mm.yy'
 	};
 
-	$( '#' + TAOScheduleUpdate.datepicker.displayid ).prop( 'readOnly', true ).datepicker( options ).on( 'change', TAOScheduleUpdate.checkTime );
+	var display = $( '#' + TAOScheduleUpdate.datepicker.displayid );
+	display.prop( 'readOnly', true ).datepicker( options ).on( 'change', TAOScheduleUpdate.checkTime );
+	$( '#tao-clear-date' ).on( 'click', function() {
+		display.datepicker( 'setDate', null );
+		$( '#' + TAOScheduleUpdate.datepicker.elementid ).val( '' ).trigger( 'change' );
+	} );
 
 	$( '#publish' ).val( TAOScheduleUpdate.text.save );
 

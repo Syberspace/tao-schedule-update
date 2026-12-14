@@ -5,6 +5,8 @@
  * @package tao
  */
 
+defined( 'ABSPATH' ) || exit;
+
 /**
  * TAO Schedule Update options class
  */

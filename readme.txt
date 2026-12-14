@@ -4,6 +4,7 @@ Donate link: http://software.tao.at/
 Tags: publishing, timing, cron, schedule, unattended
 Requires at least: 6.8
 Requires PHP: 8.3
+Tested up to: 7.2
 Stable tag: trunk
 License: MIT
 License URI: http://opensource.org/licenses/MIT
