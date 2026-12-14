@@ -11,7 +11,7 @@
 
 - `tao-schedule-update.php` handles permissions, editing, scheduling, synchronization and publication. Preserve the `tao_sc_publish` status and the `tao_publish_post` cron hook with its named `ID` argument.
 - `options.php` manages `tsu_options`. The editor date picker lives in `js/publish-datepicker.js`.
-- `tests/regression.php` exercises the plugin against installed WordPress. See `.github/workflows/plugin-tests.yml` for the CI setup.
+- `tests/regression.php` exercises the plugin against installed WordPress. The shared action in `.github/actions/wordpress` uses `tests/ci/install.sh` to prepare disposable WordPress sites.
 
 ## Phase 1 compatibility and testing
 
@@ -25,7 +25,7 @@ From the WordPress root, run
 php wp-content/plugins/tao-schedule-update/tests/regression.php
 ```
 
-A successful run reaches the legacy cron and KSES check and prints `TAO regression suite complete`. The suite simulates cron with the original associative event arguments. For a separate concurrency check, pause a worker in the `TAO_ScheduleUpdate\before_publish_post` action and invoke `TAO_ScheduleUpdate::publish_post()` for the same copy in a second PHP process. The second call should return false while the first finishes normally.
+A successful run reaches the legacy cron and KSES check and prints `TAO regression suite complete`. The suite simulates cron with the original associative event arguments. The end-to-end workflow also verifies publication in separate PHP processes.
 
 ### Scheduling behavior
 
@@ -41,8 +41,8 @@ Manual and cron publication share a private post metadata key on the original. E
 
 ### GitHub Actions
 
-The Plugin tests workflow runs on pushes, pull requests, manual dispatch and daily at 03:27 UTC. GitHub enables scheduled runs and manual dispatch once the workflow is on the default branch. Each job checks PHP and JavaScript syntax, installs a disposable WordPress site, activates the plugin and runs the regression suite. A missing completion message fails the job even if WordPress exits with status zero.
-
-- MySQL 8.4 covers the latest maintenance releases of WordPress 6.8, 6.9, 7.0, 7.1 and 7.2 with PHP 8.3 through 8.6.
-- MariaDB 11.4 covers WordPress 6.8 with PHP 8.3 and WordPress 7.2 with PHP 8.6.
-- WordPress nightly with PHP 8.6 and the five pairings outside [core's compatibility table](https://make.wordpress.org/core/handbook/references/php-compatibility-and-wordpress-versions/) are advisory. Their failures leave the workflow passing if all required jobs succeed. Review the advisory list when updating the matrix.
+- **Core compatibility** (`plugin-tests.yml`) runs on every push and pull request. Both MySQL 8.4 and MariaDB 11.4 run all 15 pairings supported by [WordPress core](https://make.wordpress.org/core/handbook/references/php-compatibility-and-wordpress-versions/) across WordPress 6.8–7.2 and PHP 8.3–8.6. The installer resolves the latest maintenance release per series. Keep the matrix exclusions in sync with the extended workflow.
+- **Extended compatibility** (`extended.yml`, 03:27 UTC) runs the remaining five pairings and WordPress nightly with PHP 8.6 on both primary databases. MySQL 8.0, MariaDB 10.11 and MariaDB 11.8 each cover 6.8/8.3 and 7.2/8.6. SQLite Database Integration covers 7.2/8.4 and nightly/8.6. These 20 jobs are advisory. Inspect individual conclusions even when the workflow passes.
+- Seven additional extended jobs check cross-process Redis and Memcached persistence and locking, Multisite event isolation, German dates across three timezones, custom capabilities and taxonomy, Advanced Custom Fields and WooCommerce. These jobs must pass for the extended workflow to succeed.
+- **End-to-end tests** (`e2e.yml`, 03:47 UTC) use Chrome via Playwright to save and reload schedules in Classic Editor and the built-in block editor. Separate jobs exercise the lock with competing PHP processes and run `wp-cron.php` after a real scheduled minute boundary. The clock test may wait up to 65 seconds.
+- The extended and end-to-end workflows also run on pushes changing their respective workflow, shared installer or scenario scripts. GitHub enables scheduled runs and manual dispatch once workflow files reach the default branch. The integration plugins, browsers and services are test-only dependencies.

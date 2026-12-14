@@ -44,7 +44,10 @@ try {
       actions.editPost({ title: 'Edited in Gutenberg' });
       await actions.savePost();
     });
-    assert.ok((await saved).ok());
+    // post.php redirects after edit_post(). Check persistence after the redirect.
+    const response = await saved;
+    assert.ok(response.ok() || response.status() === 302,
+      'Unexpected meta box response ' + response.status());
   }
   await page.goto(edit, { waitUntil: 'domcontentloaded' });
   assert.equal(await hidden.inputValue(), selected);
