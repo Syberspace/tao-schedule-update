@@ -1,0 +1,80 @@
+<?php
+use PHPUnit\Framework\Attributes\DataProvider;
+
+final class PublishingTest extends WordPressTestCase {
+	protected function prepareOriginal(): void {
+		add_post_meta( $this->original, '_edit_lock', 'keep' );
+		add_post_meta( $this->original, 'remove_me', 'old' );
+		add_post_meta( $this->original, 'multi', wp_slash( [ 'a\b' ] ) );
+		add_post_meta( $this->original, 'multi', 'second' );
+	}
+
+	public function test_copy_preserves_slashes_and_multiple_values_but_omits_edit_lock(): void {
+		self::assertSame( 'a\b', get_post( $this->copy )->post_content );
+		self::assertSame( [ [ 'a\b' ], 'second' ], get_post_meta( $this->copy, 'multi' ) );
+		self::assertFalse( metadata_exists( 'post', $this->copy, '_edit_lock' ) );
+	}
+
+	private function editCopy(): int {
+		$this->schedule();
+		$_POST = [];
+		wp_update_post( [ 'ID' => $this->copy, 'post_title' => 'Updated' ] );
+		delete_post_meta( $this->copy, 'remove_me' );
+		add_post_meta( $this->copy, 'copied', 'yes' );
+		add_post_meta( $this->original, 'new_field', 'keep' );
+		$category = $this->category();
+		self::assertIsArray( wp_set_object_terms( $this->copy, [ $category ], 'category' ) );
+		return $category;
+	}
+
+	public function test_publish_applies_edits_and_preserves_original_only_fields(): void {
+		$category = $this->editCopy();
+
+		self::assertSame( $this->original, TAO_ScheduleUpdate::publish_post( $this->copy ) );
+
+		self::assertSame( 'Updated', get_the_title( $this->original ) );
+		self::assertTrue( has_term( $category, 'category', $this->original ) );
+		self::assertSame( 'keep', get_post_meta( $this->original, 'new_field', true ) );
+		self::assertSame( 'keep', get_post_meta( $this->original, '_edit_lock', true ) );
+		self::assertSame( 'yes', get_post_meta( $this->original, 'copied', true ) );
+		self::assertSame( [ [ 'a\b' ], 'second' ], get_post_meta( $this->original, 'multi' ) );
+		self::assertFalse( metadata_exists( 'post', $this->original, 'remove_me' ) );
+		self::assertFalse( metadata_exists( 'post', $this->original, self::DATE ) );
+		self::assertNull( get_post( $this->copy ) );
+		self::assertFalse( $this->nextEvent() );
+	}
+
+	public static function failures(): iterable {
+		yield 'taxonomy read' => [ 'get_object_terms', static fn() => new WP_Error( 'read_failed' ) ];
+		yield 'post update' => [ 'wp_insert_post_empty_content', static fn() => true ];
+		yield 'metadata write' => [
+			'add_post_metadata',
+			static fn( $value, $object, $key ) => 'copied' === $key ? false : $value,
+		];
+	}
+
+	#[DataProvider( 'failures' )]
+	public function test_failed_publication_preserves_retry_and_rolls_back( string $hook, Closure $failure ): void {
+		$category = $this->editCopy();
+		$event = $this->nextEvent();
+		self::assertIsInt( $event );
+		$this->hook( $hook, $failure, 3 );
+
+		$result = TAO_ScheduleUpdate::publish_post( $this->copy );
+		remove_filter( $hook, $failure );
+
+		self::assertFalse( $result );
+		self::assertNotNull( get_post( $this->copy ) );
+		self::assertSame( $event, $this->nextEvent() );
+		self::assertSame( 'old', get_post_meta( $this->original, 'remove_me', true ) );
+		self::assertFalse( has_term( $category, 'category', $this->original ) );
+		self::assertFalse( metadata_exists( 'post', $this->original, self::LOCK ) );
+	}
+
+	public function test_missing_original_leaves_copy_available_for_recovery(): void {
+		wp_delete_post( $this->original, true );
+		self::assertIsArray( TAO_ScheduleUpdate::display_post_states( [], get_post( $this->copy ) ) );
+		self::assertFalse( TAO_ScheduleUpdate::publish_post( $this->copy ) );
+		self::assertNotNull( get_post( $this->copy ) );
+	}
+}
