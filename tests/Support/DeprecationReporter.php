@@ -1,15 +1,15 @@
 <?php
 /** Error policy and reporting for the CLI regression suite. */
 final class DeprecationReporter {
-	private array $deprecations = array();
+	private array $deprecations = [];
 
 	public function __construct( private string $site, private string $plugin ) {}
 
 	private function external( string $file ): bool {
-		if ( str_starts_with( $file, $this->plugin . '/' ) || str_starts_with( $file, __DIR__ . '/' ) ) {
+		if ( str_starts_with( $file, $this->plugin . '/' ) ) {
 			return false;
 		}
-		foreach ( array( 'wp-includes/', 'wp-admin/', 'wp-content/plugins/', 'wp-content/mu-plugins/' ) as $path ) {
+		foreach ( [ 'wp-includes/', 'wp-admin/', 'wp-content/plugins/', 'wp-content/mu-plugins/' ] as $path ) {
 			if ( str_starts_with( $file, $this->site . '/' . $path ) ) {
 				return true;
 			}
@@ -27,19 +27,19 @@ final class DeprecationReporter {
 			$trace = debug_backtrace( DEBUG_BACKTRACE_IGNORE_ARGS, 8 );
 			foreach ( $trace as $i => $frame ) {
 				if ( str_starts_with( $frame['function'], '_deprecated_' ) ) {
-					$caller = $trace[ $i + 1 ] ?? array();
+					$caller = $trace[ $i + 1 ] ?? [];
 					$file = $caller['file'] ?? $file;
 					$line = $caller['line'] ?? $line;
 					break;
 				}
 			}
 		}
-		if ( ! in_array( $level, array( E_DEPRECATED, E_USER_DEPRECATED ), true ) || ! $this->external( $file ) ) {
+		if ( ! in_array( $level, [ E_DEPRECATED, E_USER_DEPRECATED ], true ) || ! $this->external( $file ) ) {
 			throw new ErrorException( $message, 0, $level, $file, $line );
 		}
 
 		$relative = substr( $file, strlen( $this->site ) + 1 );
-		$key = "$relative:$line " . str_replace( array( "\r", "\n" ), ' ', $message );
+		$key = "$relative:$line " . str_replace( [ "\r", "\n" ], ' ', $message );
 		$this->deprecations[ $key ] = ( $this->deprecations[ $key ] ?? 0 ) + 1;
 		return true;
 	}
@@ -47,24 +47,21 @@ final class DeprecationReporter {
 	public function summary(): string {
 		$unique = count( $this->deprecations );
 		$total = array_sum( $this->deprecations );
-		$out = "External deprecations — $unique unique / $total occurrences\n";
-		foreach ( $this->deprecations as $message => $count ) {
-			$out .= "\n    ($count) $message\n";
-		}
-		return $out;
+		return "External deprecations — $unique unique / $total occurrences\n";
 	}
 
 	public function report(): void {
 		$summary = $this->summary();
 		fwrite( STDOUT, $summary );
-		if ( getenv( 'GITHUB_ACTIONS' ) ) {
-			foreach ( $this->deprecations as $message => $count ) {
-				$text = str_replace( '%', '%25', $message );
-				fwrite( STDOUT, "::warning title=External deprecation::($count) $text\n" );
+		if ( $path = getenv( 'GITHUB_STEP_SUMMARY' ) ) {
+			file_put_contents( $path, $summary . "\n", FILE_APPEND );
+		}
+		foreach ( $this->deprecations as $message => $count ) {
+			$warning = "($count) $message";
+			if ( getenv( 'GITHUB_ACTIONS' ) ) {
+				$warning = '::warning title=External deprecation::' . str_replace( '%', '%25', $warning );
 			}
-			if ( getenv( 'GITHUB_STEP_SUMMARY' ) ) {
-				file_put_contents( getenv( 'GITHUB_STEP_SUMMARY' ), $summary, FILE_APPEND );
-			}
+			fwrite( STDOUT, $warning . "\n" );
 		}
 	}
 }

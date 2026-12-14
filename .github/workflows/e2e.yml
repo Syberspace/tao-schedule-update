@@ -9,6 +9,7 @@ on:
       - '.github/workflows/e2e.yml'
       - '.github/actions/wordpress/**'
       - 'tests/ci/install.sh'
+      - 'tests/ci/site.php'
       - 'tests/ci/editor.*'
       - 'tests/ci/worker*'
 permissions:
