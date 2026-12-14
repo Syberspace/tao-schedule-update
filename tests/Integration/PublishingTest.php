@@ -45,13 +45,21 @@ final class PublishingTest extends ScheduledUpdateTestCase {
 	}
 
 	public static function publicationPreferences(): iterable {
-		yield 'legacy settings' => [ [], true ];
-		yield 'enabled' => [ [ 'tsu_preserve_original' => 'on' ], true ];
-		yield 'disabled' => [ [ 'tsu_preserve_original' => 'off' ], false ];
+		yield 'legacy settings' => [ [], true, true ];
+		yield 'combined opt-out' => [ [ 'tsu_preserve_original' => 'off' ], false, false ];
+		foreach ( [ 'on', 'off' ] as $author ) {
+			foreach ( [ 'on', 'off' ] as $date ) {
+				yield "author $author, date $date" => [
+					[ 'tsu_preserve_author' => $author, 'tsu_preserve_date' => $date ],
+					'on' === $author,
+					'on' === $date,
+				];
+			}
+		}
 	}
 
 	#[DataProvider( 'publicationPreferences' )]
-	public function test_publication_uses_current_author_and_date_preference( array $settings, bool $preserve ): void {
+	public function test_publication_uses_current_author_and_date_preference( array $settings, bool $keepAuthor, bool $keepDate ): void {
 		update_option( 'tsu_options', $settings );
 		TAO_ScheduleUpdate_Options::load_options();
 		$author = $this->contributor();
@@ -65,8 +73,8 @@ final class PublishingTest extends ScheduledUpdateTestCase {
 		$start = time();
 		self::assertSame( $this->original, TAO_ScheduleUpdate::publish_post( $this->copy ) );
 		$post = get_post( $this->original );
-		self::assertSame( $preserve ? $author : 1, (int) $post->post_author );
-		if ( $preserve ) {
+		self::assertSame( $keepAuthor ? $author : 1, (int) $post->post_author );
+		if ( $keepDate ) {
 			self::assertSame( '2021-11-07 01:30:00', $post->post_date );
 			self::assertSame( '2021-11-07 06:30:00', $post->post_date_gmt );
 		} else {

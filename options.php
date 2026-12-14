@@ -25,8 +25,11 @@ class TAO_ScheduleUpdate_Options {
 				$options[ $key ] = 'on';
 			}
 		}
-		if ( in_array( $input['tsu_preserve_original'] ?? null, array( 'on', 'off' ), true ) ) {
-			$options['tsu_preserve_original'] = $input['tsu_preserve_original'];
+		foreach ( array( 'tsu_preserve_author', 'tsu_preserve_date' ) as $key ) {
+			$value = $input[ $key ] ?? $input['tsu_preserve_original'] ?? null;
+			if ( in_array( $value, array( 'on', 'off' ), true ) ) {
+				$options[ $key ] = $value;
+			}
 		}
 		return $options;
 	}
@@ -93,28 +96,43 @@ class TAO_ScheduleUpdate_Options {
 			)
 		);
 
-		add_settings_field(
-			'tsu_field_preserve_original',
-			__( 'Scheduled publication', 'tao-scheduleupdate-td' ),
-			array( __CLASS__, 'field_preserve_original_cb' ),
-			'tsu',
-			'tsu_section',
-			array( 'label_for' => 'tsu_preserve_original' )
-		);
+		foreach ( array(
+			'tsu_preserve_author' => __( 'Author', 'tao-scheduleupdate-td' ),
+			'tsu_preserve_date'   => __( 'Publication date', 'tao-scheduleupdate-td' ),
+		) as $key => $title ) {
+			add_settings_field(
+				$key,
+				$title,
+				array( __CLASS__, 'field_preserve_cb' ),
+				'tsu',
+				'tsu_section',
+				array( 'label_for' => $key )
+			);
+		}
 	}
 
 	/**
-	 * Submit an explicit off value so older settings default to preservation.
+	 * Submit an explicit off value for each unchecked preference.
+	 *
+	 * @param array $args Settings field arguments.
 	 */
-	public static function field_preserve_original_cb() {
+	public static function field_preserve_cb( $args ) {
+		$key    = $args['label_for'];
+		$author = 'tsu_preserve_author' === $key;
 		?>
-		<input type="hidden" name="tsu_options[tsu_preserve_original]" value="off">
-		<label for="tsu_preserve_original">
-			<input id="tsu_preserve_original" type="checkbox" name="tsu_options[tsu_preserve_original]" value="on"
-				<?php checked( self::get( 'tsu_preserve_original' ), 'on' ); ?>>
-			<?php esc_html_e( 'Keep the original author and publication date', 'tao-scheduleupdate-td' ); ?>
+		<input type="hidden" name="tsu_options[<?php echo esc_attr( $key ); ?>]" value="off">
+		<label for="<?php echo esc_attr( $key ); ?>">
+			<input id="<?php echo esc_attr( $key ); ?>" type="checkbox" name="tsu_options[<?php echo esc_attr( $key ); ?>]" value="on"
+				<?php checked( self::get( $key ), 'on' ); ?>>
+			<?php echo $author ? esc_html__( 'Keep the original author', 'tao-scheduleupdate-td' ) : esc_html__( 'Keep the original publication date', 'tao-scheduleupdate-td' ); ?>
 		</label>
-		<p class="description"><?php esc_html_e( 'Uncheck to use the scheduled copy’s author and the time the update is published. This can change date-based permalinks.', 'tao-scheduleupdate-td' ); ?></p>
+		<p class="description">
+			<?php
+			echo $author
+				? esc_html__( 'Uncheck to use the scheduled copy’s author.', 'tao-scheduleupdate-td' )
+				: esc_html__( 'Uncheck to use the time the update is published. This can change date-based permalinks.', 'tao-scheduleupdate-td' );
+			?>
+		</p>
 		<?php
 	}
 
@@ -124,7 +142,16 @@ class TAO_ScheduleUpdate_Options {
 	 * @return void
 	 */
 	public static function load_options() {
-		self::$_tao_publish_options = wp_parse_args( get_option( 'tsu_options', array() ), array( 'tsu_preserve_original' => 'on' ) );
+		$options = get_option( 'tsu_options', array() );
+		$default = 'off' === ( $options['tsu_preserve_original'] ?? null ) ? 'off' : 'on';
+
+		self::$_tao_publish_options = wp_parse_args(
+			$options,
+			array(
+				'tsu_preserve_author' => $default,
+				'tsu_preserve_date'   => $default,
+			)
+		);
 	}
 
 	/**

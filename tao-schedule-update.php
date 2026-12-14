@@ -946,9 +946,9 @@ class TAO_ScheduleUpdate {
 		$post->post_parent = $orig->post_parent;
 		$post->post_status = $orig->post_status;
 		$now               = current_datetime();
-		$preserve          = 'on' === TAO_ScheduleUpdate_Options::get( 'tsu_preserve_original' );
-		$post_date         = $preserve ? $orig->post_date : $now->format( 'Y-m-d H:i:s' );
-		if ( $preserve ) {
+		$preserve_date     = 'on' === TAO_ScheduleUpdate_Options::get( 'tsu_preserve_date' );
+		$post_date         = $preserve_date ? $orig->post_date : $now->format( 'Y-m-d H:i:s' );
+		if ( 'on' === TAO_ScheduleUpdate_Options::get( 'tsu_preserve_author' ) ) {
 			$post->post_author = $orig->post_author;
 		}
 
@@ -961,7 +961,7 @@ class TAO_ScheduleUpdate {
 		 */
 		$post_date = apply_filters( 'TAO_ScheduleUpdate\\publish_post_date', $post_date, $post, $orig ); // phpcs:ignore WordPress.NamingConventions.ValidHookName -- Existing public hook.
 
-		if ( $preserve && $post_date === $orig->post_date ) {
+		if ( $preserve_date && $post_date === $orig->post_date ) {
 			// Local time alone cannot identify the original instant during a DST overlap.
 			$post->post_date     = $orig->post_date;
 			$post->post_date_gmt = $orig->post_date_gmt;

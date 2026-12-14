@@ -39,7 +39,7 @@ The browser and worker tests exercise separate requests, real cron events, overl
 
 ## Scheduling behavior
 
-- At publication, `tsu_preserve_original` defaults to `on` even for existing settings. Keep the live original’s author and both date fields unless an explicit date filter overrides the date. Disabling the checkbox restores copy attribution and the current publication time. Cron authorization still uses the scheduled copy.
+- At publication, `tsu_preserve_author` and `tsu_preserve_date` independently default to `on` and inherit any previous `tsu_preserve_original` preference. Turning off author preservation uses the scheduled copy’s author. Turning off date preservation uses the current time. The publication date filter can override the date. Cron authorization still uses the scheduled copy.
 
 - Existing status, options, post metadata and cron event arguments remain in place. No migration is required.
 - The editor uses the site timezone. Invalid dates and skipped local times leave the prior schedule intact. Repeated local times use the first occurrence unless the stored timestamp already identifies the second.
