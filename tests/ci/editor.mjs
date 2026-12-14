@@ -1,0 +1,57 @@
+import { chromium } from 'playwright-core';
+import assert from 'node:assert/strict';
+
+const [, , editor, id] = process.argv;
+const browser = await chromium.launch({ channel: 'chrome' });
+const page = await browser.newPage({ baseURL: 'http://127.0.0.1:8080' });
+page.setDefaultTimeout(20000);
+page.on('pageerror', error => console.error(error.message));
+const date = page.locator('#tao_sc_publish_pubdate_display');
+const hidden = page.locator('#tao_sc_publish_pubdate');
+const edit = '/wp-admin/post.php?post=' + id + '&action=edit';
+try {
+  await page.goto('/wp-login.php');
+  await page.fill('#user_login', 'admin');
+  await page.fill('#user_pass', process.env.TAO_ADMIN_PASSWORD);
+  await page.click('#wp-submit');
+  await page.waitForURL('**/wp-admin/**');
+  await page.goto(edit, { waitUntil: 'domcontentloaded' });
+  if (editor === 'gutenberg') {
+    await page.waitForFunction(() => window.wp?.data?.select('core/editor')?.getCurrentPostId());
+    await page.keyboard.press('Escape');
+  } else {
+    await page.locator('#post #title').fill('Edited in classic');
+  }
+  await page.locator('#tao_sc_publish_pubdate_display.hasDatepicker').waitFor({ state: 'attached' });
+  // Open the metabox if WordPress collapsed it by default.
+  if (!await date.isVisible()) {
+    await page.locator('#meta_tao_sc_publish .handlediv').click();
+  }
+  await date.click();
+  await page.locator('#ui-datepicker-div .ui-datepicker-next').click();
+  await page.locator('#ui-datepicker-div a[data-date="15"]').click();
+  const selected = await hidden.inputValue();
+  assert.match(selected, /^15[.]\d{2}[.]\d{4}$/);
+  await page.selectOption('#tao_sc_publish_pubdate_time', '14');
+  await page.selectOption('[name=tao_sc_publish_pubdate_time_mins]', '25');
+  if (editor === 'classic') {
+    await Promise.all([page.waitForNavigation(), page.click('#publish')]);
+  } else {
+    const saved = page.waitForResponse(response =>
+      response.request().method() === 'POST' && response.url().includes('meta-box-loader'));
+    await page.evaluate(async () => {
+      const actions = wp.data.dispatch('core/editor');
+      actions.editPost({ title: 'Edited in Gutenberg' });
+      await actions.savePost();
+    });
+    assert.ok((await saved).ok());
+  }
+  await page.goto(edit, { waitUntil: 'domcontentloaded' });
+  assert.equal(await hidden.inputValue(), selected);
+  console.log('PASS schedule persisted in', editor);
+} catch (error) {
+  console.error(page.url().split('?')[0], await page.title());
+  throw error;
+} finally {
+  await browser.close();
+}
