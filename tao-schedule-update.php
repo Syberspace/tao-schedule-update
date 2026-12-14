@@ -65,8 +65,11 @@ class TAO_ScheduleUpdate {
 		self::$_tao_publish_metabox = __( 'Scheduled Update', 'tao-scheduleupdate-td' );
 		self::register_post_status();
 
+		add_action( 'enqueue_block_editor_assets', array( __CLASS__, 'block_editor' ) );
+		add_filter( 'rest_request_after_callbacks', array( __CLASS__, 'editor_response' ), 10, 3 );
 		$pt = self::get_post_types();
 		foreach ( $pt as $type ) {
+			add_filter( 'rest_pre_insert_' . $type->name, array( __CLASS__, 'prepare_schedule' ), 10, 2 );
 			add_filter( 'manage_edit-' . $type->name . '_columns', array( 'TAO_ScheduleUpdate', 'manage_pages_columns' ) );
 			add_action( 'manage_' . $type->name . '_posts_custom_column', array( 'TAO_ScheduleUpdate', 'manage_pages_custom_column' ), 10, 2 );
 			add_action( 'add_meta_boxes', array( 'TAO_ScheduleUpdate', 'add_meta_boxes_page' ), 10, 2 );
@@ -405,6 +408,142 @@ class TAO_ScheduleUpdate {
 
 
 	/**
+	 * Load the editor integration only for authorized scheduled copies.
+	 */
+	public static function block_editor() {
+		global $post;
+		if ( ! self::allowed( $post ) ) {
+			return;
+		}
+		wp_enqueue_script(
+			'tao-block-editor',
+			plugins_url( 'js/block-editor.js', __FILE__ ),
+			array( 'wp-api-fetch', 'wp-editor', 'wp-element', 'wp-plugins' ),
+			(string) filemtime( __DIR__ . '/js/block-editor.js' ),
+			true
+		);
+		wp_localize_script(
+			'tao-block-editor',
+			'taoBlockEditor',
+			array(
+				'route'  => rest_get_route_for_post( $post ),
+				'label'  => self::$tao_publish_label,
+				'help'   => __( 'Choose a future date and select Schedule. Switch to Draft to cancel. For immediate publication, use Publish Now in the posts list.', 'tao-scheduleupdate-td' ),
+				'policy' => 'publish' === TAO_ScheduleUpdate_Options::get( 'tsu_nodate' )
+					? __( 'Your site schedules undated saves for five minutes from now.', 'tao-scheduleupdate-td' )
+					: '',
+			)
+		);
+	}
+
+	/**
+	 * Validated schedule changes keyed by their exact REST request.
+	 *
+	 * @var WeakMap|null
+	 */
+	private static $changes;
+
+	/**
+	 * Validate before saving. Never let a scheduled copy enter core's publish queue.
+	 *
+	 * @param object          $prepared Prepared post or error.
+	 * @param WP_REST_Request $request Editor request.
+	 * @return object
+	 */
+	public static function prepare_schedule( $prepared, $request ) {
+		if ( is_wp_error( $prepared ) || empty( $prepared->ID ) || '1' !== $request->get_header( 'X-TAO-Editor' ) ) {
+			return $prepared;
+		}
+		$post = get_post( $prepared->ID );
+		if ( ! $post || $request->get_route() !== rest_get_route_for_post( $post ) ) {
+			return $prepared;
+		}
+		if ( ! self::allowed( $post ) ) {
+			return new WP_Error( 'tao_forbidden', __( 'Cannot schedule this update.', 'tao-scheduleupdate-td' ), array( 'status' => 403 ) );
+		}
+		$old    = (int) get_post_meta( $post->ID, self::$_tao_publish_status . '_pubdate', true );
+		$status = $request['status'];
+		$date   = $request['date'];
+		$stamp  = $old;
+		if ( ! in_array( $status, array( null, 'draft', 'future' ), true ) ) {
+			return new WP_Error( 'tao_status', __( 'Select a future date to schedule this update, or use Publish Now in the posts list.', 'tao-scheduleupdate-td' ), array( 'status' => 400 ) );
+		}
+
+		// After Save draft, Schedule can send only the status. The copy's
+		// proposed date is independent of the live post and the active event.
+		if ( 'future' === $status && ! $request->has_param( 'date' ) ) {
+			$date = $old ? wp_date( 'Y-m-d\TH:i:s', $old ) : str_replace( ' ', 'T', $post->post_date );
+		}
+		if ( 'draft' === $status && $old ) {
+			$stamp = 0;
+		} elseif ( 'future' === $status || null !== $date || ( $old && $request->has_param( 'date' ) ) ) {
+			$valid = is_string( $date ) && preg_match( '/^(\d{4})-(\d{2})-(\d{2})T(\d{2}:\d{2})(?::[0-5]\d)?$/D', $date, $parts );
+			$time  = $valid ? self::local_timestamp( "$parts[3].$parts[2].$parts[1] $parts[4]", $old ) : false;
+			if ( ! $time || $time <= time() ) {
+				return new WP_Error( 'tao_date', __( 'Choose a valid future date in the site time zone.', 'tao-scheduleupdate-td' ), array( 'status' => 400 ) );
+			}
+			if ( $old || 'future' === $status ) {
+				$stamp = $time;
+			}
+		} elseif ( ! $old && 'publish' === TAO_ScheduleUpdate_Options::get( 'tsu_nodate' ) && $post->post_date_gmt <= gmdate( 'Y-m-d H:i:s' ) ) {
+			$stamp = time() + 300;
+		}
+		if ( $old !== $stamp ) {
+			self::$changes           ??= new WeakMap();
+			self::$changes[ $request ] = $stamp;
+		}
+		$prepared->post_status = self::$_tao_publish_status;
+		if ( $old || $stamp ) {
+			// Remove tentative draft dates on confirmation or cancellation.
+			unset( $prepared->post_date, $prepared->post_date_gmt, $prepared->edit_date );
+			if ( $post->post_date_gmt > gmdate( 'Y-m-d H:i:s' ) ) {
+				$prepared->post_date     = current_time( 'mysql' );
+				$prepared->post_date_gmt = gmdate( 'Y-m-d H:i:s' );
+			}
+		}
+		return $prepared;
+	}
+
+	/**
+	 * Commit only after a successful REST save. Present native status and time
+	 * to this editor and its initial preload, never to ordinary REST consumers.
+	 *
+	 * @param mixed           $response REST result.
+	 * @param array           $handler Route handler.
+	 * @param WP_REST_Request $request Editor request.
+	 * @return mixed
+	 */
+	public static function editor_response( $response, $handler, $request ) {
+		if ( ! ( $response instanceof WP_REST_Response ) || $response->is_error()
+			|| empty( $request['id'] ) || 'edit' !== $request['context'] ) {
+			return $response;
+		}
+		$screen = function_exists( 'get_current_screen' ) ? get_current_screen() : null;
+		if ( '1' !== $request->get_header( 'X-TAO-Editor' ) && ! ( $screen && $screen->is_block_editor() ) ) {
+			return $response;
+		}
+		$data = $response->get_data();
+		if ( ( $data['status'] ?? null ) !== self::$_tao_publish_status || empty( $data['id'] ) ) {
+			return $response;
+		}
+		$post = get_post( $data['id'] );
+		if ( ! self::allowed( $post ) || $request->get_route() !== rest_get_route_for_post( $post ) ) {
+			return $response;
+		}
+		if ( isset( self::$changes[ $request ] ) && ! self::set_schedule( $post->ID, self::$changes[ $request ] ) ) {
+			return new WP_Error( 'tao_schedule_failed', __( 'Copy saved, but the schedule could not be changed.', 'tao-scheduleupdate-td' ), array( 'status' => 500 ) );
+		}
+		$stamp          = (int) get_post_meta( $post->ID, self::$_tao_publish_status . '_pubdate', true );
+		$data['status'] = $stamp > time() ? 'future' : 'draft';
+		if ( $stamp || $post->post_date_gmt <= gmdate( 'Y-m-d H:i:s' ) ) {
+			$data['date']     = $stamp ? wp_date( 'Y-m-d\TH:i:s', $stamp ) : null;
+			$data['date_gmt'] = $stamp ? gmdate( 'Y-m-d\TH:i:s', $stamp ) : null;
+		}
+		$response->set_data( $data );
+		return $response;
+	}
+
+	/**
 	 * Adds the 'scheduled update'-metabox to the edit-page screen.
 	 *
 	 * @see add_meta_box
@@ -415,6 +554,10 @@ class TAO_ScheduleUpdate {
 	 * @return void
 	 */
 	public static function add_meta_boxes_page( $post_type, $post ) {
+		$screen = function_exists( 'get_current_screen' ) ? get_current_screen() : null;
+		if ( $screen && $screen->is_block_editor() ) {
+			return;
+		}
 		if ( ! self::allowed( $post ) ) {
 			return;
 		}
@@ -451,8 +594,7 @@ class TAO_ScheduleUpdate {
 				'dateformat' => $df,
 			),
 			'text'       => array(
-				'status' => self::$tao_publish_label,
-				'save'   => __( 'Save', 'tao-scheduleupdate-td' ),
+				'save' => __( 'Save', 'tao-scheduleupdate-td' ),
 			),
 		);
 
@@ -854,28 +996,43 @@ class TAO_ScheduleUpdate {
 		if ( $stamp <= time() ) {
 			$stamp = 'publish' === TAO_ScheduleUpdate_Options::get( 'tsu_nodate' ) ? time() + 300 : 0;
 		}
+		if ( ! self::set_schedule( $post_id, $stamp ) ) {
+			wp_die( esc_html__( 'Could not save schedule.', 'tao-scheduleupdate-td' ) );
+		}
+	}
+
+	/**
+	 * Replace the single event and restore the old one if a write fails.
+	 *
+	 * @param int $post_id Copy ID.
+	 * @param int $stamp UTC timestamp or zero to cancel.
+	 * @return bool
+	 */
+	private static function set_schedule( $post_id, $stamp ) {
+		$pub   = self::$_tao_publish_status . '_pubdate';
+		$old   = (int) get_post_meta( $post_id, $pub, true );
 		$args  = array( 'ID' => $post_id );
 		$prior = wp_next_scheduled( 'tao_publish_post', $args );
 		if ( $prior === $stamp && $old === $stamp ) {
-			return;
+			return true;
 		}
 		if ( false === wp_clear_scheduled_hook( 'tao_publish_post', $args ) ) {
-			wp_die( esc_html__( 'Could not change schedule.', 'tao-scheduleupdate-td' ) );
+			return false;
 		}
 		if ( ! $stamp ) {
 			if ( ! $old || delete_post_meta( $post_id, $pub ) ) {
-				return;
+				return true;
 			}
 		} elseif ( wp_schedule_single_event( $stamp, 'tao_publish_post', $args ) ) {
 			if ( $old === $stamp || update_post_meta( $post_id, $pub, $stamp ) ) {
-				return;
+				return true;
 			}
 			wp_unschedule_event( $stamp, 'tao_publish_post', $args );
 		}
 		if ( $prior ) {
 			wp_schedule_single_event( $prior, 'tao_publish_post', $args );
 		}
-		wp_die( esc_html__( 'Could not save schedule.', 'tao-scheduleupdate-td' ) );
+		return false;
 	}
 
 	/**

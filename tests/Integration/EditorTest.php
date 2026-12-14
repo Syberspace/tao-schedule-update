@@ -7,6 +7,8 @@ final class EditorTest extends ScheduledUpdateTestCase {
 		$wp_scripts = $wp_styles = null;
 		try {
 			set_current_screen( 'post' );
+			$wasBlockEditor = $current_screen->is_block_editor();
+			$current_screen->is_block_editor( false );
 			$post = get_post( $this->copy );
 			self::assertSame( '', $this->renderHtml( static fn() => do_action( 'add_meta_boxes', 'post', $post ) ) );
 			self::assertTrue( wp_style_is( 'jquery-ui-blitzer' ) );
@@ -16,6 +18,7 @@ final class EditorTest extends ScheduledUpdateTestCase {
 			self::assertTrue( wp_script_is( 'tao_sc_publish-datepicker.js' ) );
 			$html = $this->renderHtml( static fn() => TAO_ScheduleUpdate::create_meta_box( $post ) );
 		} finally {
+			$current_screen->is_block_editor( $wasBlockEditor );
 			[ $current_screen, $wp_scripts, $wp_styles, $wp_meta_boxes ] = $previous;
 		}
 

@@ -10,7 +10,7 @@
 ## Code map
 
 - `tao-schedule-update.php` handles permissions, editing, scheduling, synchronization and publication. Preserve the `tao_sc_publish` status and the `tao_publish_post` cron hook with its named `ID` argument.
-- `options.php` manages `tsu_options`. The editor date picker lives in `js/publish-datepicker.js`.
+- `options.php` manages `tsu_options`. Gutenberg uses `js/block-editor.js`. Only Classic Editor uses `js/publish-datepicker.js`.
 - `tests/Integration` exercises the plugin against installed WordPress. The shared action in `.github/actions/wordpress` uses `tests/ci/install.sh` to prepare disposable WordPress sites.
 
 ## Phase 1 compatibility and testing
@@ -42,9 +42,12 @@ The browser and worker tests exercise separate requests, real cron events, overl
 - At publication, `tsu_preserve_author` and `tsu_preserve_date` independently default to `on` and inherit any previous `tsu_preserve_original` preference. Turning off author preservation uses the scheduled copy’s author. Turning off date preservation uses the current time. The publication date filter can override the date. Cron authorization still uses the scheduled copy.
 
 - Existing status, options, post metadata and cron event arguments remain in place. No migration is required.
+- Gutenberg uses WordPress’s Date, Schedule, Save and Switch to draft controls. A draft can hold a proposed future date without a cron event. Schedule confirms it, saving a date change reschedules it, and reverting to draft cancels it. Publish Now in the posts list remains the immediate publication action. The no-date policy still applies to undated saves.
+- The block editor sees draft or future only in its single-copy edit response. The X-TAO-Editor header scopes the integration and grants no permissions. The initial WordPress preload uses the block editor screen. Keep ordinary REST responses, autosaves, stored status and the live original independent of this presentation. Never let a copy enter WordPress’s publish_future_post queue.
+- Validate before saving, keep the proposed change on the REST request via WeakMap, and update the existing event only after the save succeeds. A schedule write error can leave saved content on the copy with its earlier release time. Check both the response and event in tests.
 - The editor uses the site timezone. Invalid dates and skipped local times leave the prior schedule intact. Repeated local times use the first occurrence unless the stored timestamp already identifies the second.
 - Manual publication requires permission to edit both posts and publish that post type. Cron rechecks the copy author and recorded last editor. A failed one-shot event leaves the copy available for inspection and manual rescheduling.
-- The load_pubdate AJAX action expects postid and an _ajax_nonce generated for load_pubdate. The editor exposes this as TAOScheduleUpdate.nonce.
+- The load_pubdate AJAX action expects postid and an _ajax_nonce generated for load_pubdate. Classic Editor exposes this as TAOScheduleUpdate.nonce.
 - New copies track the original metadata keys so removing a copied field can remove it from the original. For legacy copies, destination-only fields are retained. The plugin excludes workflow, lock, trash and history keys. Rollback uses WordPress APIs and cannot undo arbitrary side effects of third-party hooks.
 
 ### Publishing lock
@@ -61,7 +64,7 @@ Manual and cron publication share a private post metadata key on the original. E
 
 ### Regression diagnostics
 
-CI runs PHPUnit in random order and continues after individual failures. Every regression job checks the JUnit case count against test discovery and uploads results for seven days. The WordPress 7.2, PHP 8.4, MySQL 8.4 job enforces 95% overall plugin line coverage and publishes the phpunit-coverage artifact with HTML, Clover and both coverage badges. The two redirect exits run in separate workers. Editor jobs report date picker function coverage separately.
+CI runs PHPUnit in random order and continues after individual failures. Every regression job checks the JUnit case count against test discovery and uploads results for seven days. The WordPress 7.2, PHP 8.4, MySQL 8.4 job enforces 95% overall plugin line coverage and publishes the phpunit-coverage artifact with HTML, Clover and both coverage badges. The two redirect exits run in separate workers. Editor jobs report script function coverage separately.
 
 Branch and mutation diagnostics are advisory. They run on Mondays, on manual dispatch and on configuration changes. Neither path counts nor mutation scores block the compatibility matrix.
 
