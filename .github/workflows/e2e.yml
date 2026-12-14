@@ -5,6 +5,7 @@ on:
     - cron: '47 3 * * *'
   push:
     paths:
+      - 'js/*.js'
       - '.github/workflows/e2e.yml'
       - '.github/actions/wordpress/**'
       - 'tests/ci/install.sh'

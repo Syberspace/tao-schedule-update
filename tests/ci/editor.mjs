@@ -1,4 +1,5 @@
 import { chromium } from 'playwright-core';
+import { appendFileSync } from 'node:fs';
 import assert from 'node:assert/strict';
 
 const [, , editor, id] = process.argv;
@@ -15,6 +16,7 @@ try {
   await page.fill('#user_pass', process.env.TAO_ADMIN_PASSWORD);
   await page.click('#wp-submit');
   await page.waitForURL('**/wp-admin/**');
+  await page.coverage.startJSCoverage();
   await page.goto(edit, { waitUntil: 'domcontentloaded' });
   if (editor === 'gutenberg') {
     await page.waitForFunction(() => window.wp?.data?.select('core/editor')?.getCurrentPostId());
@@ -27,6 +29,16 @@ try {
   if (!await date.isVisible()) {
     await page.locator('#meta_tao_sc_publish .handlediv').click();
   }
+  // Simulate an existing schedule that became overdue while editing.
+  await hidden.evaluate(input => {
+    input.value = '01.01.2000';
+    input.dispatchEvent(new Event('change', { bubbles: true }));
+  });
+  assert.equal(await page.locator('#pastmsg').isVisible(), true);
+  await page.locator('#tao-clear-date').click();
+  assert.equal(await hidden.inputValue(), '');
+  assert.equal(await date.inputValue(), '');
+  assert.equal(await page.locator('#pastmsg').isVisible(), false);
   await date.click();
   await page.locator('#ui-datepicker-div .ui-datepicker-next').click();
   await page.locator('#ui-datepicker-div a[data-date="15"]').click();
@@ -34,6 +46,16 @@ try {
   assert.match(selected, /^15[.]\d{2}[.]\d{4}$/);
   await page.selectOption('#tao_sc_publish_pubdate_time', '14');
   await page.selectOption('[name=tao_sc_publish_pubdate_time_mins]', '25');
+  const scripts = await page.coverage.stopJSCoverage();
+  const picker = scripts.find(script => script.url.split('?')[0].endsWith('/js/publish-datepicker.js'));
+  assert.ok(picker, 'Missing date picker coverage');
+  const functions = picker.functions.filter(fn => fn.ranges[0].startOffset !== 0);
+  const executed = functions.filter(fn => fn.ranges[0].count > 0);
+  const result = 'Date picker function coverage (' + editor + ') ' + executed.length + '/' + functions.length;
+  console.log(result);
+  if (process.env.GITHUB_STEP_SUMMARY) {
+    appendFileSync(process.env.GITHUB_STEP_SUMMARY, result + '\n');
+  }
   if (editor === 'classic') {
     await Promise.all([page.waitForNavigation(), page.click('#publish')]);
   } else {
