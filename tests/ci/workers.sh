@@ -11,6 +11,8 @@ case "$1" in
   concurrency)
     worker owner &
     owner=$!
+    # Evaluate RUNNER_TEMP inside the child shell.
+    # shellcheck disable=SC2016
     timeout 30 bash -c 'until test -f "$RUNNER_TEMP/locked"; do sleep 0.1; done'
     worker contender
     wait "$owner"

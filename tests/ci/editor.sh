@@ -16,6 +16,8 @@ cp "$GITHUB_WORKSPACE/tests/ci/editor.mjs" "$RUNNER_TEMP/browser/"
 npm install --prefix "$RUNNER_TEMP/browser" --no-audit --no-fund playwright-core@1.56.1
 node "$RUNNER_TEMP/browser/editor.mjs" "$1" "$copy"
 export TAO_COPY="$copy"
+# PHP variables must reach WP-CLI without shell expansion.
+# shellcheck disable=SC2016
 wp eval '
   $id = (int) getenv("TAO_COPY");
   $date = (int) get_post_meta($id, "tao_sc_publish_pubdate", true);

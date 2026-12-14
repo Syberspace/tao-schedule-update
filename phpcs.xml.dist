@@ -4,6 +4,10 @@
     <file>tao-schedule-update.php</file>
     <config name="minimum_wp_version" value="6.8"/>
     <rule ref="WordPress"/>
+    <!-- Preserve existing plugin paths. -->
+    <rule ref="WordPress.Files.FileName.InvalidClassFileName">
+        <exclude-pattern>/(options|tao-schedule-update)[.]php$</exclude-pattern>
+    </rule>
     <rule ref="WordPress.WP.I18n">
         <properties>
             <property name="text_domain" type="array"><element value="tao-scheduleupdate-td"/></property>

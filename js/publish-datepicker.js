@@ -1,4 +1,4 @@
-var TAOScheduleUpdate = TAOScheduleUpdate || {};
+window.TAOScheduleUpdate = window.TAOScheduleUpdate || {};
 
 jQuery(document).ready(function ($) {
 	const options = {
@@ -29,20 +29,17 @@ jQuery(document).ready(function ($) {
 
 	$('#publish').val(TAOScheduleUpdate.text.save);
 
-	$('#' + TAOScheduleUpdate.datepicker.elementid).on(
-		'change',
-		function (evt) {
-			TAOScheduleUpdate.checkTime();
-		}
-	);
+	$('#' + TAOScheduleUpdate.datepicker.elementid).on('change', function () {
+		TAOScheduleUpdate.checkTime();
+	});
 
-	$('#tao_sc_publish_pubdate_time').on('change', function (evt) {
+	$('#tao_sc_publish_pubdate_time').on('change', function () {
 		TAOScheduleUpdate.checkTime();
 	});
 
 	$('select[name=tao_sc_publish_pubdate_time_mins]').on(
 		'change',
-		function (evt) {
+		function () {
 			TAOScheduleUpdate.checkTime();
 		}
 	);
@@ -50,9 +47,8 @@ jQuery(document).ready(function ($) {
 
 TAOScheduleUpdate.checkTime = function () {
 	const $ = jQuery;
-	let dt, datestring, currentGmt;
 
-	const pattern = /(\d{2})\.(\d{2})\.(\d{4}) (\d{2})\:(\d{2})/;
+	const pattern = /(\d{2})\.(\d{2})\.(\d{4}) (\d{2}):(\d{2})/;
 	const now = new Date();
 	let st = $('#' + TAOScheduleUpdate.datepicker.elementid).val();
 	const time =
@@ -63,9 +59,9 @@ TAOScheduleUpdate.checkTime = function () {
 			.val();
 	st += ' ' + time;
 
-	currentGmt = $('#tao_used_gmt').val();
-	datestring = st.replace(pattern, '$3-$2-$1T$4:$5:00');
-	dt = new Date(datestring + currentGmt);
+	const currentGmt = $('#tao_used_gmt').val();
+	const datestring = st.replace(pattern, '$3-$2-$1T$4:$5:00');
+	const dt = new Date(datestring + currentGmt);
 
 	if (now.getTime() > dt.getTime()) {
 		$('#pastmsg').show();

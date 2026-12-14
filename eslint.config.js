@@ -10,7 +10,7 @@ module.exports = defineConfig(
 		extends: wordpress.configs.recommended,
 		languageOptions: {
 			sourceType: 'script',
-			globals: { ...globals.browser, jQuery: 'readonly' },
+			globals: { ...globals.browser, jQuery: 'readonly', TAOScheduleUpdate: 'readonly' },
 		},
 		rules: { curly: 'error', 'guard-for-in': 'error', 'no-new': 'error' },
 	},

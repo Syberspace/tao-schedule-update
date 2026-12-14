@@ -12,6 +12,12 @@ defined( 'ABSPATH' ) || exit;
  */
 class TAO_ScheduleUpdate_Options {
 
+	/**
+	 * Keep supported scheduling choices.
+	 *
+	 * @param mixed $input Submitted settings.
+	 * @return array
+	 */
 	public static function sanitize( $input ) {
 		$options = array( 'tsu_nodate' => 'publish' === ( $input['tsu_nodate'] ?? null ) ? 'publish' : 'nothing' );
 		foreach ( array( 'tsu_visible', 'tsu_recursive' ) as $key ) {
@@ -29,7 +35,7 @@ class TAO_ScheduleUpdate_Options {
 	 *
 	 * @var array
 	 */
-	protected static $_tao_publish_options = array();
+	protected static $_tao_publish_options = array(); // phpcs:ignore PSR2.Classes.PropertyDeclaration.Underscore -- Preserve inherited property names.
 
 	/**
 	 * Registers all needed options via the WordPress settings API
@@ -163,16 +169,12 @@ class TAO_ScheduleUpdate_Options {
 	public static function field_visible_cb( $args ) {
 		$options = get_option( 'tsu_options' );
 
-		$checked = '';
-		if ( isset( $options[ $args['label_for'] ] ) ) {
-			$checked = 'checked="checked"';
-		}
 		?>
 		<label for="<?php echo esc_attr( $args['label_for'] ); ?>">
 			<input id="<?php echo esc_attr( $args['label_for'] ); ?>"
 					type="checkbox"
 					name="tsu_options[<?php echo esc_attr( $args['label_for'] ); ?>]"
-					<?php echo $checked; // WPCS: XSS okay. ?>
+					<?php checked( isset( $options[ $args['label_for'] ] ) ); ?>
 			>
 			<?php echo esc_html( __( 'Scheduled posts are visible for anonymous users in the frontend', 'tao-scheduleupdate-td' ) ); ?>
 		</label>
@@ -189,16 +191,12 @@ class TAO_ScheduleUpdate_Options {
 	public static function field_recursive_cb( $args ) {
 		$options = get_option( 'tsu_options' );
 
-		$checked = '';
-		if ( isset( $options[ $args['label_for'] ] ) ) {
-			$checked = 'checked="checked"';
-		}
 		?>
 		<label for="<?php echo esc_attr( $args['label_for'] ); ?>">
 			<input id="<?php echo esc_attr( $args['label_for'] ); ?>"
 					type="checkbox"
 					name="tsu_options[<?php echo esc_attr( $args['label_for'] ); ?>]"
-					<?php echo $checked; // WPCS: XSS okay. ?>
+					<?php checked( isset( $options[ $args['label_for'] ] ) ); ?>
 			>
 			<?php echo esc_html( __( 'Allow recursive scheduling', 'tao-scheduleupdate-td' ) ); ?>
 		</label>
