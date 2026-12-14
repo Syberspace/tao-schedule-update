@@ -161,20 +161,37 @@ $block = static fn( $value, $object, $key ) => 'copied' === $key ? false : $valu
 add_filter( 'add_post_metadata', $block, 10, 3 );
 expect_tao( ! TAO_ScheduleUpdate::publish_post( $copy ) && get_post( $copy ), 'metadata write failure' );
 remove_filter( 'add_post_metadata', $block, 10 );
-$lock = '_tao_sc_lock_' . $id;
-expect_tao( WP_Upgrader::create_lock( $lock ), 'failed publication released the core lock' );
-expect_tao( ! TAO_ScheduleUpdate::publish_post( $copy ) && get_post( $copy ), 'respect a held WordPress lock' );
-expect_tao( ! WP_Upgrader::create_lock( $lock ), 'contender leaves the existing lock intact' );
-WP_Upgrader::release_lock( $lock );
-update_option( $lock . '.lock', time() - HOUR_IN_SECONDS - 1, false );
+$lock = '_tao_sc_publish_lock';
+expect_tao( ! metadata_exists( 'post', $id, $lock ), 'failed publication released the lock' );
+$other = ( time() + HOUR_IN_SECONDS ) . ':' . wp_generate_uuid4();
+add_post_meta( $id, $lock, $other );
+expect_tao( ! TAO_ScheduleUpdate::publish_post( $copy ) && get_post( $copy ), 'respect a held lock' );
+expect_tao( array( $other ) === get_post_meta( $id, $lock ), 'contender leaves the existing lock intact' );
+$second = TAO_ScheduleUpdate::create_publishing_post( get_post( $id ) );
+expect_tao( $second && ! metadata_exists( 'post', $second, $lock ), 'never copy a publishing lock' );
+expect_tao( ! TAO_ScheduleUpdate::publish_post( $second ), 'sibling copies share the original lock' );
+wp_delete_post( $second, true );
+delete_post_meta( $id, $lock, $other );
+
+// Simulate another worker inserting between the uniqueness check and verification.
+$collide = static function ( $mid, $object, $key, $value ) use ( $id, $lock, $other ) {
+	if ( $id === $object && $key === $lock && $value !== $other ) {
+		add_post_meta( $id, $lock, $other );
+	}
+};
+add_action( 'added_post_meta', $collide, 10, 4 );
+expect_tao( ! TAO_ScheduleUpdate::publish_post( $copy ) && get_post( $copy ), 'overlapping claims fail safely' );
+remove_action( 'added_post_meta', $collide, 10 );
+expect_tao( array( $other ) === get_post_meta( $id, $lock ), 'release only our own claim' );
+delete_post_meta( $id, $lock, $other );
+add_post_meta( $id, $lock, ( time() - 1 ) . ':' . wp_generate_uuid4() );
 $nested = static function () use ( $copy ) {
 	remove_all_actions( 'TAO_ScheduleUpdate\before_publish_post' );
 	expect_tao( ! TAO_ScheduleUpdate::publish_post( $copy ), 'lock blocks overlapping publication' );
 };
 add_action( 'TAO_ScheduleUpdate\before_publish_post', $nested );
 expect_tao( TAO_ScheduleUpdate::publish_post( $copy ) === $id && ! get_post( $copy ) && ! $next(), 'recover stale lock, publish and clear event' );
-expect_tao( WP_Upgrader::create_lock( $lock ), 'successful publication released the core lock' );
-WP_Upgrader::release_lock( $lock );
+expect_tao( ! metadata_exists( 'post', $id, $lock ), 'successful publication released the lock' );
 expect_tao( 'Updated' === get_the_title( $id ) && has_term( $term['term_id'], 'category', $id ), 'title and taxonomy synchronized' );
 expect_tao( 'keep' === get_post_meta( $id, 'new_field', true ) && ! get_post_meta( $id, 'remove_me', true )
 	&& 'keep' === get_post_meta( $id, '_edit_lock', true ) && ! get_post_meta( $id, $pub, true ), 'intentional deletions and original-only fields' );

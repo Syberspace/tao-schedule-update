@@ -50,7 +50,7 @@ A successful run reaches the legacy cron and KSES check. The suite simulates cro
 
 ### Publishing lock
 
-Manual and cron publication use the WordPress `WP_Upgrader::create_lock()` and `release_lock()` APIs. Copies of the same original share a lock. Core recovers abandoned locks after one hour. A worker that reaches the timeout skips release because a later worker may hold the lock. Publication must finish within that hour to guarantee exclusion. Transients can expire early and lack an atomic create-if-absent operation.
+Manual and cron publication share a private post metadata key on the original. Each worker adds a unique token with a one-hour expiry, verifies sole ownership, and deletes only its own token on exit. The next attempt removes expired claims. WordPress checks metadata uniqueness before insertion, so simultaneous claims can both be declined. In that case the copy remains available for manual retry or rescheduling. Publication must finish within the hour. Transients can disappear early and provide no atomic create-if-absent operation.
 
 ### GitHub Actions
 

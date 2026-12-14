@@ -22,6 +22,7 @@ defined( 'ABSPATH' ) || exit;
  */
 class TAO_ScheduleUpdate {
 
+	private const PUBLISH_LOCK = '_tao_sc_publish_lock';
 
 	/**
 	 * Label to be displayed to the user
@@ -587,7 +588,7 @@ class TAO_ScheduleUpdate {
 
 	private static function metadata( $id ) {
 		$skip = array(
-			'tao_sc_publish_original', 'tao_sc_publish_pubdate', '_tao_sc_meta_keys',
+			'tao_sc_publish_original', 'tao_sc_publish_pubdate', '_tao_sc_meta_keys', self::PUBLISH_LOCK,
 			'_edit_lock', '_edit_last', '_wp_old_slug', '_wp_old_date', '_wp_desired_post_slug',
 			'_wp_trash_meta_status', '_wp_trash_meta_time', '_wp_trash_meta_comments_status',
 		);
@@ -748,15 +749,28 @@ class TAO_ScheduleUpdate {
 			return false;
 		}
 
-		// Cron does not normally load the admin lock API. Transients cannot
-		// atomically reserve a missing key and can disappear before expiry.
-		require_once ABSPATH . 'wp-admin/includes/class-wp-upgrader.php';
-		$key = '_tao_sc_lock_' . $original->ID;
-		$expires = time() + HOUR_IN_SECONDS;
-		if ( ! WP_Upgrader::create_lock( $key, HOUR_IN_SECONDS ) ) {
+		$id = $original->ID;
+		$now = time();
+		foreach ( get_post_meta( $id, self::PUBLISH_LOCK ) as $claim ) {
+			if ( ! is_string( $claim ) || ! preg_match( '/^([0-9]+):[a-f0-9-]+$/D', $claim, $matches )
+				|| (int) $matches[1] > $now ) {
+				return false;
+			}
+			// Remove only the expired claim we observed.
+			delete_post_meta( $id, self::PUBLISH_LOCK, $claim );
+		}
+
+		$token = ( $now + HOUR_IN_SECONDS ) . ':' . wp_generate_uuid4();
+		if ( ! add_post_meta( $id, self::PUBLISH_LOCK, $token, true ) ) {
 			return false;
 		}
 		try {
+			// The unique flag checks before inserting. Concurrent inserts can
+			// both succeed, so proceed only with a single matching claim.
+			wp_cache_delete( $id, 'post_meta' );
+			if ( array( $token ) !== get_post_meta( $id, self::PUBLISH_LOCK ) ) {
+				return false;
+			}
 			clean_post_cache( $copy );
 			clean_post_cache( $original );
 			$post = get_post( $post_id );
@@ -781,10 +795,7 @@ class TAO_ScheduleUpdate {
 			}
 			return self::apply_update( $post, $orig );
 		} finally {
-			// After timeout another worker may already own the lock.
-			if ( time() < $expires ) {
-				WP_Upgrader::release_lock( $key );
-			}
+			delete_post_meta( $id, self::PUBLISH_LOCK, $token );
 		}
 	}
 
