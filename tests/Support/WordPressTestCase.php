@@ -120,7 +120,7 @@ abstract class WordPressTestCase extends TestCase {
 		return wp_next_scheduled( 'tao_publish_post', [ 'ID' => $this->copy ] );
 	}
 
-	protected function schedule(): int {
+	protected function fillScheduleForm(): int {
 		$stamp = strtotime( 'first sunday of November ' . ( (int) gmdate( 'Y' ) + 1 ) . ' 05:30 UTC' );
 		$_POST = [
 			self::DATE => gmdate( 'd.m.Y', $stamp ),
@@ -128,6 +128,11 @@ abstract class WordPressTestCase extends TestCase {
 			self::DATE . '_time_mins' => '30',
 			'tao_sc_publish_nonce' => wp_create_nonce( 'tao_schedule_' . $this->copy ),
 		];
+		return $stamp;
+	}
+
+	protected function schedule(): int {
+		$stamp = $this->fillScheduleForm();
 		$this->save();
 		return $stamp;
 	}
