@@ -6,7 +6,9 @@
   "scripts": {
     "lint": "eslint js tests/ci/*.mjs eslint.config.js --max-warnings 0",
     "lint:fix": "npm run lint -- --fix",
-    "watch": "node --watch-path=js --watch-path=tests/ci node_modules/eslint/bin/eslint.js js tests/ci/editor.mjs"
+    "watch": "node --watch-path=js --watch-path=tests/ci --watch-path=tao-schedule-update.php --watch-path=options.php tests/ci/watch.mjs",
+    "lint:all": "npm run lint && composer lint",
+    "patch": "patch -p0 -i phpcbf.diff"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.0",
