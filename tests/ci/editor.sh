@@ -22,6 +22,8 @@ wp eval '
   $id = (int) getenv("TAO_COPY");
   $date = (int) get_post_meta($id, "tao_sc_publish_pubdate", true);
   if ("tao_sc_publish" !== get_post_status($id) || $date <= time()
+      || wp_next_scheduled("publish_future_post", array($id))
+      || "publish" !== get_post_status((int) get_post_meta($id, "tao_sc_publish_original", true))
       || "14:25" !== wp_date("H:i", $date)
       || $date !== wp_next_scheduled("tao_publish_post", array("ID" => $id))) {
       WP_CLI::error("Editor did not save the selected schedule");
