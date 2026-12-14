@@ -42,6 +42,7 @@ runs:
       if: inputs.scenario == 'regression'
       shell: bash
       run: |
+        php tests/regression-policy.php
         cd "$RUNNER_TEMP/wordpress"
         php "$GITHUB_WORKSPACE/tests/regression.php" | tee "$RUNNER_TEMP/results"
         grep -Fxq 'TAO regression suite complete' "$RUNNER_TEMP/results"

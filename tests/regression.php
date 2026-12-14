@@ -3,24 +3,21 @@
 if ( PHP_SAPI !== 'cli' ) {
 	exit;
 }
+require_once __DIR__ . '/regression-report.php';
+$tao_report = new TaoRegressionReport( getcwd(), realpath( getcwd() . '/wp-content/plugins/tao-schedule-update' ) ?: dirname( __DIR__ ) );
+register_shutdown_function( array( $tao_report, 'report' ) );
+set_error_handler( array( $tao_report, 'handle' ) );
+
 $_SERVER['HTTP_HOST'] = 'example.test';
 require getcwd() . '/wp-load.php';
 if ( ! class_exists( 'TAO_ScheduleUpdate' ) ) {
 	require dirname( __DIR__ ) . '/tao-schedule-update.php';
 	TAO_ScheduleUpdate::init();
 }
-set_error_handler( static function ( $level, $message, $file, $line ) {
-	if ( error_reporting() & $level ) {
-		throw new ErrorException( $message, 0, $level, $file, $line );
-	}
-	return false;
-} );
 echo "WordPress $wp_version / PHP " . PHP_VERSION . "\n";
 function expect_tao( $condition, $case ) {
-	if ( ! $condition ) {
-		throw new RuntimeException( $case );
-	}
-	echo "PASS $case\n";
+	global $tao_report;
+	$tao_report->check( $condition, $case );
 }
 class TaoTestStop extends Exception {}
 add_filter( 'wp_die_handler', static fn() => static function ( $message ) {
@@ -33,7 +30,7 @@ function expect_stop( $callback, $case ) {
 		expect_tao( true, $case );
 		return;
 	}
-	throw new RuntimeException( $case );
+	expect_tao( false, $case );
 }
 
 wp_set_current_user( 1 );
@@ -216,4 +213,5 @@ delete_post_meta( $copy, '_edit_last' );
 do_action_ref_array( 'tao_publish_post', array( 'ID' => $copy ) );
 expect_tao( ! get_post( $copy ) && $kses === has_filter( 'content_save_pre', 'wp_filter_post_kses' ), 'legacy cron arguments and KSES policy' );
 
+$tao_report->complete = true;
 echo "TAO regression suite complete\n";

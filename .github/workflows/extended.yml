@@ -7,6 +7,7 @@ on:
     paths:
       - '.github/workflows/extended.yml'
       - '.github/actions/wordpress/**'
+      - 'tests/regression*.php'
       - 'tests/ci/install.sh'
       - 'tests/ci/integrations.*'
       - 'tests/ci/worker*'
