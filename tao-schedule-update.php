@@ -451,7 +451,8 @@ class TAO_ScheduleUpdate {
 				'dateformat' => $df,
 			),
 			'text'       => array(
-				'save' => __( 'Save', 'tao-scheduleupdate-td' ),
+				'status' => self::$tao_publish_label,
+				'save'   => __( 'Save', 'tao-scheduleupdate-td' ),
 			),
 		);
 

@@ -21,6 +21,11 @@ try {
   if (editor === 'gutenberg') {
     await page.waitForFunction(() => window.wp?.data?.select('core/editor')?.getCurrentPostId());
     await page.keyboard.press('Escape');
+    const status = page.locator(
+      '.editor-post-status__toggle, .editor-post-status.is-read-only, .dataforms-layouts-panel__field-control'
+    ).filter({ hasText: /^Scheduled Update$/ });
+    await status.waitFor({ state: 'visible' });
+    assert.equal(await page.evaluate(() => wp.data.select('core/editor').getEditedPostAttribute('status')), 'tao_sc_publish');
   } else {
     await page.locator('#preview-action').waitFor({ state: 'visible' });
     assert.equal(await page.locator('#submitpost .misc-pub-curtime').isVisible(), false);
