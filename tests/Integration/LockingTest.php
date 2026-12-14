@@ -44,4 +44,27 @@ final class LockingTest extends WordPressTestCase {
 		self::assertFalse( $nested );
 		self::assertFalse( metadata_exists( 'post', $this->original, self::LOCK ) );
 	}
+
+	public function test_malformed_claim_is_never_treated_as_expired(): void {
+		add_post_meta( $this->original, self::LOCK, 'invalid' );
+		self::assertFalse( TAO_ScheduleUpdate::publish_post( $this->copy ) );
+		self::assertSame( 'invalid', get_post_meta( $this->original, self::LOCK, true ) );
+	}
+
+	public function test_lock_write_failure_retains_copy(): void {
+		$this->hook( 'add_post_metadata', static fn( $pre, $id, $key ) => self::LOCK === $key ? false : $pre, 3 );
+		self::assertFalse( TAO_ScheduleUpdate::publish_post( $this->copy ) );
+		self::assertNotNull( get_post( $this->copy ) );
+	}
+
+	public function test_destination_lost_during_claim_aborts_publication(): void {
+		$this->hook( 'added_post_meta', function ( $mid, $id, $key ) {
+			if ( self::LOCK === $key ) {
+				delete_post_meta( $this->copy, 'tao_sc_publish_original' );
+			}
+		}, 3 );
+		self::assertFalse( TAO_ScheduleUpdate::publish_post( $this->copy ) );
+		self::assertNotNull( get_post( $this->copy ) );
+		self::assertFalse( metadata_exists( 'post', $this->original, self::LOCK ) );
+	}
 }

@@ -77,4 +77,32 @@ final class PublishingTest extends WordPressTestCase {
 		self::assertFalse( TAO_ScheduleUpdate::publish_post( $this->copy ) );
 		self::assertNotNull( get_post( $this->copy ) );
 	}
+
+	public static function invalidDates(): iterable {
+		yield 'non-string' => [ [] ];
+		yield 'null byte' => [ "2025-01-01\0" ];
+		yield 'impossible day' => [ '2025-02-30 15:00:00' ];
+	}
+
+	#[DataProvider( 'invalidDates' )]
+	public function test_invalid_filtered_date_preserves_copy( mixed $value ): void {
+		$this->hook( 'TAO_ScheduleUpdate\publish_post_date', static fn() => $value );
+		self::assertFalse( TAO_ScheduleUpdate::publish_post( $this->copy ) );
+		self::assertNotNull( get_post( $this->copy ) );
+	}
+
+	public function test_filtered_local_date_converts_to_gmt(): void {
+		$this->hook( 'TAO_ScheduleUpdate\publish_post_date', static fn() => '2025-01-15 09:00:00' );
+		self::assertSame( $this->original, TAO_ScheduleUpdate::publish_post( $this->copy ) );
+		self::assertSame( '2025-01-15 14:00:00', get_post( $this->original )->post_date_gmt );
+	}
+
+	public function test_cleanup_failure_is_reported_after_original_changes(): void {
+		$this->editCopy();
+		$this->hook( 'pre_delete_post', fn( $pre, $post ) => $post->ID === $this->copy ? false : $pre, 2 );
+		self::assertFalse( TAO_ScheduleUpdate::publish_post( $this->copy ) );
+		self::assertSame( 'Updated', get_the_title( $this->original ) );
+		self::assertNotNull( get_post( $this->copy ) );
+		self::assertFalse( metadata_exists( 'post', $this->original, self::LOCK ) );
+	}
 }
