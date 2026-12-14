@@ -36,6 +36,7 @@ Leave TAO_WP_ROOT unset for standalone diagnostic policy tests. Run a specific s
 The installed site keeps the real plugin activation, cron hooks, current database driver and WordPress version under test. Avoid a second WordPress test installation or database reset. Each integration case starts with a published original and a scheduled copy. Register temporary hooks with `hook()` and track fixtures for cleanup in tests/Support/WordPressTestCase.php. Keep changes to production code out of test refactors.
 
 The original 56 checks are split across SecurityTest (settings, nonce scope and capabilities), SchedulingTest (local times, retries, blank dates and trash), EditorTest (controls and offsets), PublishingTest (copying, synchronization, rollback and missing originals), LockingTest (contention and recovery) and CronTest (legacy arguments, revoked permissions and KSES). The end-to-end workflow also verifies publication in separate PHP processes.
+Additional cases cover OptionsTest (settings registration, persistence and escaping), InitializationTest (custom post types and visibility), AdminInterfaceTest (list actions and controls), AdminActionTest (permissions and redirects), MetadataTest and TaxonomyTest (partial writes and rollback), and TimezoneTest (fractional offsets and half-hour transitions). A failed copy deletion after a successful post update leaves both the changed original and scheduled copy. Inspect the original before retrying.
 
 ## Scheduling behavior
 
@@ -59,7 +60,7 @@ Manual and cron publication share a private post metadata key on the original. E
 
 ### Regression diagnostics
 
-PHPUnit runs in random order and continues after individual failures. Every regression job checks its JUnit report against the discovered test count and uploads results for seven days. The WordPress 7.2, PHP 8.4, MySQL 8.4 job also checks plugin line coverage against the initial baseline and publishes HTML and Clover artifacts. Review the baseline in tests/ci/report.php as coverage improves. Aim for 90% coverage of new code. Xdebug path coverage exhausted local memory, so branch and path metrics are excluded.
+PHPUnit runs in random order and continues after individual failures. Every regression job checks its JUnit report against the discovered test count and uploads results for seven days. The WordPress 7.2, PHP 8.4, MySQL 8.4 job also checks plugin line coverage against a 99.63% floor (553 of 555 lines at adoption) and publishes HTML and Clover artifacts. Review the baseline in tests/ci/report.php as coverage improves. Require 95% of changed executable lines in the plugin files. The two admin redirect exits are live code verified by separate PHP workers. PHPUnit intercepts redirects before termination. The editor jobs report date picker function coverage from Chromium separately. Xdebug path coverage exhausted local memory, so branch and path metrics are excluded.
 
 Only external PHP deprecations in WordPress core or other plugins become deduplicated warnings. Plugin and test deprecations, unknown sources, warnings, notices and failed assertions remain strict. Inspect advisory job summaries for incomplete runs. Changes to PHPUnit tests, configuration and Composer dependencies also trigger extended coverage.
 
