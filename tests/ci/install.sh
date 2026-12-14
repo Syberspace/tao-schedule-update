@@ -46,7 +46,7 @@ echo "TAO_ADMIN_PASSWORD=$password" >> "$GITHUB_ENV"
 wp core install --url="$url" --title=Tests --admin_user=admin \
   --admin_password="$password" --admin_email=admin@example.test --skip-email
 dest=wp-content/plugins/tao-schedule-update
-if [[ "$SCENARIO" == regression ]]; then
+if [[ "$SCENARIO" == regression || "$SCENARIO" == diagnostics ]]; then
   # Coverage and deprecation attribution need the real source paths.
   ln -s "$GITHUB_WORKSPACE" "$dest"
 else

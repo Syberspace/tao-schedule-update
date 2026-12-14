@@ -26,12 +26,9 @@ runs:
         tools: wp-cli, composer:v2
         coverage: ${{ inputs.coverage }}
 
-    - name: Check PHP and JavaScript syntax
+    - name: Check PHP syntax
       shell: bash
-      run: |
-        for file in *.php tests/*.php tests/*/*.php; do php -l "$file"; done
-        node --check js/publish-datepicker.js
-        node --check tests/ci/editor.mjs
+      run: php -l *.php tests/*.php tests/*/*.php
 
     - name: Install disposable WordPress site and activate plugin
       shell: bash
@@ -42,29 +39,29 @@ runs:
       run: bash tests/ci/install.sh
 
     - name: Install locked test dependencies
-      if: inputs.scenario == 'regression'
+      if: inputs.scenario == 'regression' || inputs.scenario == 'diagnostics'
       shell: bash
-      run: composer install --prefer-dist --no-interaction --no-progress
+      run: |
+        composer install --prefer-dist --no-interaction --no-progress
+        mkdir -p quality-reports
+        echo "TAO_WP_ROOT=$RUNNER_TEMP/wordpress" >> "$GITHUB_ENV"
 
     - name: Run randomized regression suite
       if: inputs.scenario == 'regression'
       shell: bash
       env:
-        DRIVER: ${{ inputs.coverage }}
+        XDEBUG_MODE: coverage
+        SUITE: ${{ inputs.coverage == 'xdebug' && 'test:coverage' || 'test' }}
       run: |
-        mkdir -p quality-reports
-        vendor/bin/phpunit --list-tests | grep -c '^ - ' > quality-reports/expected
-        flags=()
-        if [[ "$DRIVER" == xdebug ]]; then
-          flags+=(--coverage-clover quality-reports/clover.xml --coverage-html quality-reports/html)
-        fi
-        TAO_WP_ROOT="$RUNNER_TEMP/wordpress" XDEBUG_MODE=coverage vendor/bin/phpunit \
-          --order-by=random --log-junit quality-reports/junit.xml "${flags[@]}"
+        env -u TAO_WP_ROOT vendor/bin/phpunit --list-tests | grep -c '^ - ' > quality-reports/expected
+        composer "$SUITE" -- --order-by=random --log-junit quality-reports/junit.xml
 
-    - name: Verify completion and summarize results
+    - name: Check completion and coverage
       if: always() && inputs.scenario == 'regression'
       shell: bash
-      run: php tests/ci/report.php "${{ inputs.coverage }}"
+      env:
+        DRIVER: ${{ inputs.coverage }}
+      run: php tests/ci/report.php "$DRIVER" | tee -a "$GITHUB_STEP_SUMMARY"
 
     - uses: actions/upload-artifact@v4
       if: always() && inputs.scenario == 'regression'

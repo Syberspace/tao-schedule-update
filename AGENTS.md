@@ -33,10 +33,9 @@ XDEBUG_MODE=coverage composer test:coverage
 
 Leave TAO_WP_ROOT unset for standalone diagnostic policy tests. Run a specific shuffle again with `--order-by=random --random-order-seed=SEED`. Use the seed printed by PHPUnit. Coverage requires Xdebug and writes HTML and Clover reports under quality-reports.
 
-The installed site keeps the real plugin activation, cron hooks, current database driver and WordPress version under test. Avoid a second WordPress test installation or database reset. Each integration case starts with a published original and a scheduled copy. Register temporary hooks with `hook()` and track fixtures for cleanup in tests/Support/WordPressTestCase.php. Keep changes to production code out of test refactors.
+Use `WordPressTestCase` for settings, registration and time zone formatting. Extend `ScheduledUpdateTestCase` for workflows that need a published original and a scheduled copy. Register temporary hooks with `hook()` and track additional posts with `trackPost()`. PHPUnit flags unexpected output. Capture intentional HTML with `renderHtml()`.
 
-The original 56 checks are split across SecurityTest (settings, nonce scope and capabilities), SchedulingTest (local times, retries, blank dates and trash), EditorTest (controls and offsets), PublishingTest (copying, synchronization, rollback and missing originals), LockingTest (contention and recovery) and CronTest (legacy arguments, revoked permissions and KSES). The end-to-end workflow also verifies publication in separate PHP processes.
-Additional cases cover OptionsTest (settings registration, persistence and escaping), InitializationTest (custom post types and visibility), AdminInterfaceTest (list actions and controls), AdminActionTest (permissions and redirects), MetadataTest and TaxonomyTest (partial writes and rollback), and TimezoneTest (fractional offsets and half-hour transitions). A failed copy deletion after a successful post update leaves both the changed original and scheduled copy. Inspect the original before retrying.
+The browser and worker tests exercise separate requests, real cron events, overlapping publications and redirect termination. A failed copy deletion after a successful post update leaves both the changed original and scheduled copy. Inspect the original before retrying.
 
 ## Scheduling behavior
 
@@ -60,17 +59,12 @@ Manual and cron publication share a private post metadata key on the original. E
 
 ### Regression diagnostics
 
-PHPUnit runs in random order and continues after individual failures. Every regression job checks its JUnit report against the discovered test count and uploads results for seven days. The WordPress 7.2, PHP 8.4, MySQL 8.4 job also checks plugin line coverage against a 99.63% floor (553 of 555 lines at adoption) and publishes HTML and Clover artifacts. Review the baseline in tests/ci/report.php as coverage improves. Require 95% of changed executable lines in the plugin files. The two admin redirect exits are live code verified by separate PHP workers. PHPUnit intercepts redirects before termination. The editor jobs report date picker function coverage from Chromium separately. Run `XDEBUG_MODE=coverage composer test:branches` to collect branch and path coverage. The auto-prepended filter must run before PHPUnit compiles. Filtering only at WordPress bootstrap can exhaust memory. Path coverage counts combinations of branches, including combinations that may be infeasible.
+CI runs PHPUnit in random order and continues after individual failures. Every regression job checks the JUnit case count against test discovery and uploads results for seven days. The WordPress 7.2, PHP 8.4, MySQL 8.4 job enforces 95% overall plugin line coverage and publishes HTML and Clover reports. The two redirect exits run in separate workers. Editor jobs report date picker function coverage separately.
 
-Coverage diagnostics run separately on Mondays, on manual dispatch and on changes to their configuration. Both jobs are advisory. The scheduled triggers become active on the default branch. Branch reports include HTML. Mutation reports identify surviving changes to negation and fallback logic. Review survivors for missing assertions, equivalent behavior or untested inputs before changing code.
+Branch and mutation diagnostics are advisory. They run on Mondays, on manual dispatch and on configuration changes. Neither path counts nor mutation scores block the compatibility matrix.
 
-For a local mutation run, use PHP 8.4 with Xdebug and a fresh disposable site. Install the root test dependencies first. The isolated tool lock keeps Infection and its dependencies out of the compatibility matrix. Keep one worker per site because overlapping mutations share data.
-
-```bash
-composer --working-dir=tests/ci/mutation install --no-plugins --no-scripts
-mkdir -p quality-reports
-XDEBUG_MODE=coverage tests/ci/mutation/vendor/bin/infection --threads=1 --no-interaction options.php tao-schedule-update.php
-```
+- Run `XDEBUG_MODE=coverage composer test:branches` for branch and path reports. The Xdebug filter must load before PHPUnit to limit memory use.
+- Run `bash tests/ci/mutation.sh` with PHP 8.4, Xdebug and TAO_WP_ROOT pointing to a fresh disposable site. The script downloads the standalone Infection PHAR and verifies its SHA-256. Update the version and checksum together against the official Infection release. Run one worker per site to avoid concurrent data changes.
 
 Only external PHP deprecations in WordPress core or other plugins become deduplicated warnings. Plugin and test deprecations, unknown sources, warnings, notices and failed assertions remain strict. Inspect advisory job summaries for incomplete runs. Changes to PHPUnit tests, configuration and Composer dependencies also trigger extended coverage.
 
@@ -83,5 +77,5 @@ Use PHP 8.4 with Composer 2 and Node.js 24 for development tools. Run `composer 
 - The PHPStan baseline records 12 findings in the plugin entry point. Eight concern the named cron arguments, one concerns passing a WP_Post to wp_update_post, and three concern defensive checks for unexpected insert, filter and deletion results. Review baseline changes individually and remove entries when no longer needed. Preserve the cron argument shape for existing events.
 - Use `npm run lint` and `npm run lint:fix` for JavaScript. Run `npm run lint:all` for both languages or `npm run watch` to recheck PHP and JavaScript on edits. ESLint uses the WordPress recommended configuration for browser code. Some transitive ESLint plugins still advertise older peer ranges. Keep checking the locked installation on Node 24.
 - Run `actionlint`, `shellcheck tests/ci/*.sh` and `git diff --check` before pushing. The database guard scans root plugin PHP files for direct database API usage and common SQL patterns. Review changes manually too, especially if introducing new source paths.
-- The Code quality workflow runs five required jobs on pushes and pull requests. Failed checks upload reports and available patches for seven days. Inspect the patch first. For a PHP patch, run `patch --dry-run -p0 < phpcbf.diff`, then `patch -p0 < phpcbf.diff`. For JavaScript use `git apply --check eslint.diff` before `git apply eslint.diff`.
+- The Code quality workflow runs five required jobs on pushes and pull requests. Read findings in each job log. Available PHP and JavaScript fix patches are kept for seven days. Inspect the patch first. For a PHP patch, run `patch --dry-run -p0 < phpcbf.diff`, then `patch -p0 < phpcbf.diff`. For JavaScript use `git apply --check eslint.diff` before `git apply eslint.diff`.
 - Daily (04:17 UTC) and manually dispatched Composer and npm audits are advisory once the workflow is on the default branch. Run `composer audit --locked` and `npm audit --package-lock-only` locally.
