@@ -1,0 +1,72 @@
+name: Coverage diagnostics
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '17 5 * * 1'
+  push:
+    paths:
+      - '.github/workflows/coverage.yml'
+      - 'infection.json5'
+      - 'tests/ci/mutation/**'
+      - 'tests/coverage-filter.php'
+permissions:
+  contents: read
+
+jobs:
+  diagnostics:
+    name: Advisory ${{ matrix.check }} coverage
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    continue-on-error: true
+    strategy:
+      fail-fast: false
+      matrix:
+        check: [branch, mutation]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.4'
+          extensions: mysqli, mbstring, dom
+          tools: composer:v2, wp-cli
+          coverage: xdebug
+      - name: Prepare disposable site and locked test dependencies
+        env:
+          WP_VERSION: '7.2'
+          DATABASE: mysql:8.4
+          SCENARIO: regression
+          XDEBUG_MODE: 'off'
+        run: |
+          bash tests/ci/install.sh
+          composer install --prefer-dist --no-interaction --no-progress
+          mkdir -p quality-reports
+          echo "TAO_WP_ROOT=$RUNNER_TEMP/wordpress" >> "$GITHUB_ENV"
+      - name: Measure branches and paths
+        if: matrix.check == 'branch'
+        env:
+          XDEBUG_MODE: coverage
+        run: |
+          set -o pipefail
+          composer test:branches | tee quality-reports/branches.txt
+          grep -E '^  (Branches|Paths|Lines):' quality-reports/branches.txt >> "$GITHUB_STEP_SUMMARY"
+      - name: Run mutations serially against a single disposable site
+        if: matrix.check == 'mutation'
+        env:
+          XDEBUG_MODE: coverage
+        run: |
+          composer --working-dir=tests/ci/mutation validate --strict
+          composer --working-dir=tests/ci/mutation install --prefer-dist --no-interaction --no-progress --no-plugins --no-scripts
+          tests/ci/mutation/vendor/bin/infection --threads=1 --no-interaction --no-progress \
+            --min-covered-msi=1 options.php tao-schedule-update.php
+          jq . quality-reports/mutations.json >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ${{ matrix.check }}-coverage
+          path: |
+            quality-reports/branches*
+            quality-reports/infection.log
+            quality-reports/mutations.json
+          retention-days: 7

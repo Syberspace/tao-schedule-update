@@ -60,7 +60,17 @@ Manual and cron publication share a private post metadata key on the original. E
 
 ### Regression diagnostics
 
-PHPUnit runs in random order and continues after individual failures. Every regression job checks its JUnit report against the discovered test count and uploads results for seven days. The WordPress 7.2, PHP 8.4, MySQL 8.4 job also checks plugin line coverage against a 99.63% floor (553 of 555 lines at adoption) and publishes HTML and Clover artifacts. Review the baseline in tests/ci/report.php as coverage improves. Require 95% of changed executable lines in the plugin files. The two admin redirect exits are live code verified by separate PHP workers. PHPUnit intercepts redirects before termination. The editor jobs report date picker function coverage from Chromium separately. Xdebug path coverage exhausted local memory, so branch and path metrics are excluded.
+PHPUnit runs in random order and continues after individual failures. Every regression job checks its JUnit report against the discovered test count and uploads results for seven days. The WordPress 7.2, PHP 8.4, MySQL 8.4 job also checks plugin line coverage against a 99.63% floor (553 of 555 lines at adoption) and publishes HTML and Clover artifacts. Review the baseline in tests/ci/report.php as coverage improves. Require 95% of changed executable lines in the plugin files. The two admin redirect exits are live code verified by separate PHP workers. PHPUnit intercepts redirects before termination. The editor jobs report date picker function coverage from Chromium separately. Run `XDEBUG_MODE=coverage composer test:branches` to collect branch and path coverage. The auto-prepended filter must run before PHPUnit compiles. Filtering only at WordPress bootstrap can exhaust memory. Path coverage counts combinations of branches, including combinations that may be infeasible.
+
+Coverage diagnostics run separately on Mondays, on manual dispatch and on changes to their configuration. Both jobs are advisory. The scheduled triggers become active on the default branch. Branch reports include HTML. Mutation reports identify surviving changes to negation and fallback logic. Review survivors for missing assertions, equivalent behavior or untested inputs before changing code.
+
+For a local mutation run, use PHP 8.4 with Xdebug and a fresh disposable site. Install the root test dependencies first. The isolated tool lock keeps Infection and its dependencies out of the compatibility matrix. Keep one worker per site because overlapping mutations share data.
+
+```bash
+composer --working-dir=tests/ci/mutation install --no-plugins --no-scripts
+mkdir -p quality-reports
+XDEBUG_MODE=coverage tests/ci/mutation/vendor/bin/infection --threads=1 --no-interaction options.php tao-schedule-update.php
+```
 
 Only external PHP deprecations in WordPress core or other plugins become deduplicated warnings. Plugin and test deprecations, unknown sources, warnings, notices and failed assertions remain strict. Inspect advisory job summaries for incomplete runs. Changes to PHPUnit tests, configuration and Composer dependencies also trigger extended coverage.
 

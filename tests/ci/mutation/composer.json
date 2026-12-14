@@ -1,0 +1,11 @@
+{
+    "name": "tao/mutation-tests",
+    "description": "Isolated mutation testing tools for PHP 8.4.",
+    "license": "MIT",
+    "require-dev": {
+        "infection/infection": "^0.35.16"
+    },
+    "config": {
+        "allow-plugins": false
+    }
+}

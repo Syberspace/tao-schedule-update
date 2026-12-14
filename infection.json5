@@ -1,0 +1,16 @@
+{
+    "source": {
+        "directories": ["."],
+        "excludes": ["vendor", "node_modules", "tests", "quality-reports"]
+    },
+    "timeout": 30,
+    "mutators": {
+        "IfNegation": true,
+        "LogicalNot": true,
+        "Coalesce": true
+    },
+    "logs": {
+        "text": "quality-reports/infection.log",
+        "summaryJson": "quality-reports/mutations.json"
+    }
+}
