@@ -325,7 +325,7 @@ class TAO_ScheduleUpdate {
 			if ( self::allowed( $post, true ) ) {
 				$actions['copy_to_publish'] = '<a href="' . esc_url( admin_url( 'admin.php' . $copy ) ) . '">' . esc_html__( 'Schedule recursive', 'tao-scheduleupdate-td' ) . '</a>';
 			}
-		} elseif ( 'trash' !== $post->post_status ) {
+		} else {
 			$actions['copy_to_publish'] = '<a href="' . esc_url( admin_url( 'admin.php' . $copy ) ) . '">' . esc_html( self::$tao_publish_label ) . '</a>';
 		}
 
