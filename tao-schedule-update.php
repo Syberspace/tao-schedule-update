@@ -729,33 +729,63 @@ class TAO_ScheduleUpdate {
 		wp_die( esc_html__( 'Could not save schedule.', 'tao-scheduleupdate-td' ) );
 	}
 
-	/**
-	 * Publishes a scheduled update
-	 *
-	 * Copies the original post's contents and meta into it's "scheduled update" and then deletes
-	 * the original post. This function is either called by wp_cron or if the user hits the
-	 * 'publish now' action
-	 *
-	 * @param int $post_id the post's id.
-	 *
-	 * @return int the original post's id
-	 */
+	/** Serialize copies targeting the same original, including across PHP workers. */
 	public static function publish_post( $post_id ) {
+		global $wpdb;
 		$copy = $post_id ? get_post( $post_id ) : null;
-		if ( ! self::allowed( $copy, false, wp_doing_cron() && $copy ? $copy->post_author : 0 ) ) {
+		$original = $copy ? self::original( $copy ) : null;
+		if ( ! $original || self::$_tao_publish_status !== $copy->post_status ) {
 			return false;
 		}
 
-		$orig_id = get_post_meta( $post_id, self::$_tao_publish_status . '_original', true );
-		// break early if given post is not an actual scheduled post created by this plugin.
-		if ( ! $orig_id ) {
-			return $post_id;
+		// Use the unique option name directly, bypassing non-atomic cache checks.
+		$key = '_tao_sc_lock_' . $original->ID;
+		$token = time() . ':' . wp_generate_uuid4();
+		$table = $wpdb->options;
+		$wpdb->query( $wpdb->prepare(
+			"DELETE FROM $table WHERE option_name = %s AND option_value < %s",
+			$key, (string) ( time() - HOUR_IN_SECONDS )
+		) );
+		$locked = $wpdb->query( $wpdb->prepare(
+			"INSERT IGNORE INTO $table (option_name, option_value, autoload) VALUES (%s, %s, 'no')",
+			$key, $token
+		) );
+		if ( 1 !== $locked ) {
+			return false;
 		}
+		try {
+			clean_post_cache( $copy );
+			clean_post_cache( $original );
+			$post = get_post( $post_id );
+			$orig = $post ? self::original( $post ) : null;
+			if ( ! $orig || $orig->ID !== $original->ID ) {
+				return false;
+			}
+			$actor = get_current_user_id();
+			if ( wp_doing_cron() ) {
+				$due = get_post_meta( $post_id, self::$_tao_publish_status . '_pubdate', true );
+				if ( ! is_numeric( $due ) || $due <= 0 || $due > time() ) {
+					return false;
+				}
+				$actor = (int) $post->post_author;
+				$editor = (int) get_post_meta( $post_id, '_edit_last', true );
+				if ( $editor && ! self::allowed( $post, false, $editor ) ) {
+					return false;
+				}
+			}
+			if ( ! $actor || ! self::allowed( $post, false, $actor ) ) {
+				return false;
+			}
+			return self::apply_update( $post, $orig );
+		} finally {
+			$wpdb->query( $wpdb->prepare(
+				"DELETE FROM $table WHERE option_name = %s AND option_value = %s", $key, $token
+			) );
+		}
+	}
 
-		$orig = get_post( $orig_id );
-
-		$post = get_post( $post_id );
-
+	private static function apply_update( $post, $orig ) {
+		$post_id = $post->ID;
 		/**
 		 * Fires before a scheduled post is being updated
 		 *
@@ -764,7 +794,7 @@ class TAO_ScheduleUpdate {
 		 */
 		do_action( 'TAO_ScheduleUpdate\\before_publish_post', $post, $orig );
 
-		self::copy_meta_and_terms( $post->ID, $orig->ID );
+		$post = clone $post;
 
 		$post->ID = $orig->ID;
 		$post->post_name = $orig->post_name;
@@ -782,28 +812,32 @@ class TAO_ScheduleUpdate {
 		 */
 		$post_date = apply_filters( 'TAO_ScheduleUpdate\\publish_post_date', $post_date, $post, $orig );
 
-		$post->post_date = $post_date; // we need this to get wp to recognize this as a newly updated post.
+		if ( ! is_string( $post_date ) || ! wp_checkdate( (int) substr( $post_date, 5, 2 ), (int) substr( $post_date, 8, 2 ), (int) $post_date, $post_date ) ) {
+			return false;
+		}
+		$post->post_date = $post_date;
 		$post->post_date_gmt = get_gmt_from_date( $post_date );
 
-		delete_post_meta( $orig->ID, self::$_tao_publish_status . '_original' );
-		delete_post_meta( $orig->ID, self::$_tao_publish_status . '_pubdate' );
-
-		wp_update_post( $post );
-		wp_delete_post( $post_id, true );
+		$undo = array();
+		if ( ! self::sync( $post_id, $orig->ID, $undo ) ) {
+			return false;
+		}
+		$result = wp_update_post( $post, true );
+		if ( is_wp_error( $result ) || $result !== $orig->ID ) {
+			self::restore( $orig->ID, $undo );
+			return false;
+		}
+		if ( ! wp_delete_post( $post_id, true ) ) {
+			return false;
+		}
+		wp_clear_scheduled_hook( 'tao_publish_post', array( 'ID' => $post_id ) );
 
 		return $orig->ID;
 	}
 
-	/**
-	 * Wrapper function for cron automated publishing
-	 * Leaves the current KSES policy intact.
-	 *
-	 * @param int $post_id the post's id.
-	 *
-	 * @return void
-	 */
-	public static function cron_publish_post( $post_id ) {
-		return self::publish_post( $post_id );
+	/** PHP 8 treats the existing associative cron argument as a named parameter. */
+	public static function cron_publish_post( $ID ) {
+		return self::publish_post( $ID );
 	}
 
 
