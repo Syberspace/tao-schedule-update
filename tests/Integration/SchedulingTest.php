@@ -86,4 +86,38 @@ final class SchedulingTest extends WordPressTestCase {
 		self::assertSame( $stamp, $this->nextEvent() );
 		self::assertSame( 'tao_sc_publish', get_post_status( $this->copy ) );
 	}
+
+	public function test_unchanged_or_incomplete_form_preserves_event(): void {
+		$stamp = $this->schedule();
+		$this->hook( 'pre_clear_scheduled_hook', static fn() => false );
+		$this->save();
+		unset( $_POST[ self::DATE . '_time_mins' ] );
+		$_POST[ self::DATE ] = '';
+		$this->save();
+		self::assertSame( $stamp, $this->nextEvent() );
+	}
+
+	public function test_failed_cancellation_keeps_previous_event(): void {
+		$stamp = $this->schedule();
+		$this->hook( 'pre_clear_scheduled_hook', static fn() => false );
+		$_POST[ self::DATE ] = '';
+		$this->captureExit( $this->save(...) );
+		self::assertSame( $stamp, $this->nextEvent() );
+	}
+
+	public function test_failed_timestamp_write_removes_replacement_event(): void {
+		$stamp = $this->schedule();
+		$this->hook( 'update_post_metadata', static fn( $pre, $id, $key ) => self::DATE === $key ? false : $pre, 3 );
+		$_POST[ self::DATE . '_time_mins' ] = '35';
+		$this->captureExit( $this->save(...) );
+		self::assertSame( $stamp, $this->nextEvent() );
+		self::assertFalse( wp_get_scheduled_event( 'tao_publish_post', [ 'ID' => $this->copy ], $stamp + 300 ) );
+	}
+
+	public function test_past_date_obeys_no_publish_policy(): void {
+		$this->schedule();
+		$_POST[ self::DATE ] = '01.01.2000';
+		$this->save();
+		self::assertFalse( $this->nextEvent() );
+	}
 }
