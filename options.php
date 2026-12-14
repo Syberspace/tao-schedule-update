@@ -10,6 +10,16 @@
  */
 class TAO_ScheduleUpdate_Options {
 
+	public static function sanitize( $input ) {
+		$options = array( 'tsu_nodate' => 'publish' === ( $input['tsu_nodate'] ?? null ) ? 'publish' : 'nothing' );
+		foreach ( array( 'tsu_visible', 'tsu_recursive' ) as $key ) {
+			if ( 'on' === ( $input[ $key ] ?? null ) ) {
+				$options[ $key ] = 'on';
+			}
+		}
+		return $options;
+	}
+
 	/**
 	 * Holds all the options
 	 *
@@ -27,12 +37,12 @@ class TAO_ScheduleUpdate_Options {
 	 * @return void
 	 */
 	public static function init() {
-		register_setting( 'tao_schedule_update', 'tsu_options' );
+		register_setting( 'tao_schedule_update', 'tsu_options', array( 'sanitize_callback' => array( __CLASS__, 'sanitize' ) ) );
 
 		add_settings_section(
 			'tsu_section',
 			'',
-			'intval',
+			'__return_null',
 			'tsu'
 		);
 
