@@ -46,7 +46,12 @@ echo "TAO_ADMIN_PASSWORD=$password" >> "$GITHUB_ENV"
 wp core install --url="$url" --title=Tests --admin_user=admin \
   --admin_password="$password" --admin_email=admin@example.test --skip-email
 dest=wp-content/plugins/tao-schedule-update
-mkdir "$dest"
-cp -R "$GITHUB_WORKSPACE"/{*.php,js,language} "$dest/"
+if [[ "$SCENARIO" == regression ]]; then
+  # Coverage and deprecation attribution need the real source paths.
+  ln -s "$GITHUB_WORKSPACE" "$dest"
+else
+  mkdir "$dest"
+  cp -R "$GITHUB_WORKSPACE"/{*.php,js,language} "$dest/"
+fi
 wp plugin activate tao-schedule-update
 wp plugin is-active tao-schedule-update

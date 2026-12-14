@@ -11,23 +11,33 @@
 
 - `tao-schedule-update.php` handles permissions, editing, scheduling, synchronization and publication. Preserve the `tao_sc_publish` status and the `tao_publish_post` cron hook with its named `ID` argument.
 - `options.php` manages `tsu_options`. The editor date picker lives in `js/publish-datepicker.js`.
-- `tests/regression.php` exercises the plugin against installed WordPress. The shared action in `.github/actions/wordpress` uses `tests/ci/install.sh` to prepare disposable WordPress sites.
+- `tests/Integration` exercises the plugin against installed WordPress. The shared action in `.github/actions/wordpress` uses `tests/ci/install.sh` to prepare disposable WordPress sites.
 
 ## Phase 1 compatibility and testing
 
 The plugin targets WordPress 6.8+ and PHP 8.3+. See the [WordPress release archive](https://wordpress.org/download/releases/) and [PHP support schedule](https://www.php.net/supported-versions.php).
 
-Run the integration suite **only on a disposable WordPress site** with the plugin active, an administrator at user ID 1, WP_DEBUG enabled and automatic WP-Cron disabled. It creates users, posts, metadata, terms and events, changes options, and exercises deletion. Discard the database after testing. No Composer packages are required.
+Run the integration suite **only on a disposable WordPress site** with the plugin active, an administrator at user ID 1, WP_DEBUG enabled and automatic WP-Cron disabled. It creates users, posts, metadata, terms and events, changes options, and exercises deletion. Discard the database after testing. Use a symlink from wp-content/plugins/tao-schedule-update to this checkout so Xdebug and error reporting can identify the source files.
 
-From the WordPress root, run
+From the checkout, run the following commands.
 
-```sh
-php wp-content/plugins/tao-schedule-update/tests/regression.php
+```bash
+composer install
+composer test:unit
+export TAO_WP_ROOT=/absolute/path/to/disposable/wordpress
+composer test:integration
+composer test -- --order-by=random
+vendor/bin/phpunit --filter SchedulingTest
+XDEBUG_MODE=coverage composer test:coverage
 ```
 
-A successful run reaches the legacy cron and KSES check and prints `TAO regression suite complete`. The suite simulates cron with the original associative event arguments. The end-to-end workflow also verifies publication in separate PHP processes.
+Leave TAO_WP_ROOT unset for standalone diagnostic policy tests. Run a specific shuffle again with `--order-by=random --random-order-seed=SEED`. Use the seed printed by PHPUnit. Coverage requires Xdebug and writes HTML and Clover reports under quality-reports.
 
-### Scheduling behavior
+The installed site keeps the real plugin activation, cron hooks, current database driver and WordPress version under test. Avoid a second WordPress test installation or database reset. Each integration case starts with a published original and a scheduled copy. Register temporary hooks with `hook()` and track fixtures for cleanup in tests/Support/WordPressTestCase.php. Keep changes to production code out of test refactors.
+
+The original 56 checks are split across SecurityTest (settings, nonce scope and capabilities), SchedulingTest (local times, retries, blank dates and trash), EditorTest (controls and offsets), PublishingTest (copying, synchronization, rollback and missing originals), LockingTest (contention and recovery) and CronTest (legacy arguments, revoked permissions and KSES). The end-to-end workflow also verifies publication in separate PHP processes.
+
+## Scheduling behavior
 
 - Existing status, options, post metadata and cron event arguments remain in place. No migration is required.
 - The editor uses the site timezone. Invalid dates and skipped local times leave the prior schedule intact. Repeated local times use the first occurrence unless the stored timestamp already identifies the second.
@@ -49,9 +59,11 @@ Manual and cron publication share a private post metadata key on the original. E
 
 ### Regression diagnostics
 
-The regression harness counts assertions directly, including checks inside output buffers. It writes a summary on shutdown, including partial counts on failure. Only external PHP deprecations in WordPress core or other plugins become deduplicated warnings. Plugin and test deprecations, unknown sources, warnings, notices and failed assertions remain strict. An advisory job can fail without blocking the workflow. Check its completion message and summary before claiming coverage. Run php tests/regression-policy.php to test the policy independently. Changes to tests/regression*.php also trigger extended coverage.
+PHPUnit runs in random order and continues after individual failures. Every regression job checks its JUnit report against the discovered test count and uploads results for seven days. The WordPress 7.2, PHP 8.4, MySQL 8.4 job also checks plugin line coverage against the initial baseline and publishes HTML and Clover artifacts. Review the baseline in tests/ci/report.php as coverage improves. Aim for 90% coverage of new code. Xdebug path coverage exhausted local memory, so branch and path metrics are excluded.
 
-### Code quality
+Only external PHP deprecations in WordPress core or other plugins become deduplicated warnings. Plugin and test deprecations, unknown sources, warnings, notices and failed assertions remain strict. Inspect advisory job summaries for incomplete runs. Changes to PHPUnit tests, configuration and Composer dependencies also trigger extended coverage.
+
+## Code quality
 
 Use PHP 8.4 with Composer 2 and Node.js 24 for development tools. Run `composer install` and `npm ci --ignore-scripts` from the repository root. Commit both lockfiles when changing dependencies. The plugin does not load Composer or Node dependencies at runtime.
 

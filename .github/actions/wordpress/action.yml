@@ -10,6 +10,9 @@ inputs:
   database:
     description: Database container tag or sqlite
     default: mysql:8.4
+  coverage:
+    description: PHP coverage driver
+    default: none
   scenario:
     description: Optional integration scenario
     default: regression
@@ -20,13 +23,13 @@ runs:
       with:
         php-version: ${{ inputs.php }}
         extensions: mysqli, pdo_sqlite, sqlite3, ${{ inputs.scenario == 'redis' && 'redis' || inputs.scenario == 'memcached' && 'memcached' || 'mbstring' }}
-        tools: wp-cli
-        coverage: none
+        tools: wp-cli, composer:v2
+        coverage: ${{ inputs.coverage }}
 
     - name: Check PHP and JavaScript syntax
       shell: bash
       run: |
-        for file in *.php tests/*.php tests/ci/*.php; do php -l "$file"; done
+        for file in *.php tests/*.php tests/*/*.php; do php -l "$file"; done
         node --check js/publish-datepicker.js
         node --check tests/ci/editor.mjs
 
@@ -38,11 +41,37 @@ runs:
         SCENARIO: ${{ inputs.scenario }}
       run: bash tests/ci/install.sh
 
-    - name: Run regression suite
+    - name: Install locked test dependencies
       if: inputs.scenario == 'regression'
       shell: bash
+      run: composer install --prefer-dist --no-interaction --no-progress
+
+    - name: Run randomized regression suite
+      if: inputs.scenario == 'regression'
+      shell: bash
+      env:
+        DRIVER: ${{ inputs.coverage }}
       run: |
-        php tests/regression-policy.php
-        cd "$RUNNER_TEMP/wordpress"
-        php "$GITHUB_WORKSPACE/tests/regression.php" | tee "$RUNNER_TEMP/results"
-        grep -Fxq 'TAO regression suite complete' "$RUNNER_TEMP/results"
+        mkdir -p quality-reports
+        vendor/bin/phpunit --list-tests | grep -c '^ - ' > quality-reports/expected
+        flags=()
+        if [[ "$DRIVER" == xdebug ]]; then
+          flags+=(--coverage-clover quality-reports/clover.xml --coverage-html quality-reports/html)
+        fi
+        TAO_WP_ROOT="$RUNNER_TEMP/wordpress" XDEBUG_MODE=coverage vendor/bin/phpunit \
+          --order-by=random --log-junit quality-reports/junit.xml "${flags[@]}"
+
+    - name: Verify completion and summarize results
+      if: always() && inputs.scenario == 'regression'
+      shell: bash
+      run: php tests/ci/report.php "${{ inputs.coverage }}"
+
+    - uses: actions/upload-artifact@v4
+      if: always() && inputs.scenario == 'regression'
+      with:
+        name: phpunit-${{ github.job }}-${{ strategy.job-index }}
+        path: |
+          quality-reports/junit.xml
+          quality-reports/clover.xml
+          quality-reports/html
+        retention-days: 7

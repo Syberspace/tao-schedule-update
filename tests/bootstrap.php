@@ -19,6 +19,14 @@ global $wpdb, $table_prefix, $wp_version, $wp_db_version, $wp_local_package,
 	$wp_taxonomies, $wp_locale, $blog_id, $wp_embed, $wp_widget_factory,
 	$wp_registered_sidebars, $wp_theme_directories, $l10n, $current_user;
 
+// Restrict coverage instrumentation before WordPress compiles its own files.
+if ( function_exists( "xdebug_set_filter" ) ) {
+	xdebug_set_filter( XDEBUG_FILTER_CODE_COVERAGE, XDEBUG_PATH_INCLUDE, [
+		dirname( __DIR__ ) . "/tao-schedule-update.php",
+		dirname( __DIR__ ) . "/options.php",
+	] );
+}
+
 $_SERVER['HTTP_HOST'] = 'example.test';
 $report = new DeprecationReporter( realpath( $site ), dirname( __DIR__ ) );
 WordPressTestCase::$report = $report;
