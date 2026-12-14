@@ -41,6 +41,7 @@ async function gutenberg() {
   await schedule.first().click();
   await page.locator('.editor-post-publish-panel').getByRole('button', { name: 'Schedule', exact: true }).click();
   await checkPost('future', first);
+  await reportCoverage();
   await page.evaluate(async () => {
     const post = wp.data.select('core/editor').getCurrentPost();
     await wp.apiFetch({
@@ -96,19 +97,13 @@ async function classic() {
   assert.match(selected, /^15[.]\d{2}[.]\d{4}$/);
   await page.selectOption('#tao_sc_publish_pubdate_time', '14');
   await page.selectOption('[name=tao_sc_publish_pubdate_time_mins]', '25');
+  await reportCoverage();
   await Promise.all([page.waitForNavigation(), page.click('#publish')]);
   await page.goto(edit, { waitUntil: 'domcontentloaded' });
   assert.equal(await hidden.inputValue(), selected);
 }
 
-try {
-  await page.goto('/wp-login.php');
-  await page.fill('#user_login', 'admin');
-  await page.fill('#user_pass', process.env.TAO_ADMIN_PASSWORD);
-  await page.click('#wp-submit');
-  await page.waitForURL('**/wp-admin/**');
-  await page.coverage.startJSCoverage();
-  await (editor === 'classic' ? classic() : gutenberg());
+async function reportCoverage() {
   const file = editor === 'classic' ? '/js/publish-datepicker.js' : '/js/block-editor.js';
   const scripts = await page.coverage.stopJSCoverage();
   const asset = scripts.find(script => script.url.split('?')[0].endsWith(file));
@@ -120,6 +115,16 @@ try {
   if (process.env.GITHUB_STEP_SUMMARY) {
     appendFileSync(process.env.GITHUB_STEP_SUMMARY, result + '\n');
   }
+}
+
+try {
+  await page.goto('/wp-login.php');
+  await page.fill('#user_login', 'admin');
+  await page.fill('#user_pass', process.env.TAO_ADMIN_PASSWORD);
+  await page.click('#wp-submit');
+  await page.waitForURL('**/wp-admin/**');
+  await page.coverage.startJSCoverage();
+  await (editor === 'classic' ? classic() : gutenberg());
   console.log('PASS schedule persisted in', editor);
 } catch (error) {
   console.error(page.url().split('?')[0], await page.title());
