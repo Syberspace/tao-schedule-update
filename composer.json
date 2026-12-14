@@ -1,8 +1,29 @@
 {
     "name": "tao/tao-schedule-update",
+    "description": "Schedule updates to existing WordPress posts.",
     "type": "project",
-    "require": {
-        "wp-coding-standards/wpcs": "^0.11.0"
+    "license": "MIT",
+    "require-dev": {
+        "dealerdirect/phpcodesniffer-composer-installer": "^1.1",
+        "php-stubs/wordpress-stubs": "~6.8.0",
+        "phpcompatibility/php-compatibility": "^10.0@alpha",
+        "phpcompatibility/phpcompatibility-paragonie": "^2.0@alpha",
+        "phpcompatibility/phpcompatibility-wp": "^3.0@alpha",
+        "phpstan/phpstan": "^2.1",
+        "szepeviktor/phpstan-wordpress": "^2.0",
+        "wp-coding-standards/wpcs": "^3.4"
     },
-    "license": "MIT"
+    "prefer-stable": true,
+    "config": {
+        "allow-plugins": {
+            "dealerdirect/phpcodesniffer-composer-installer": true
+        },
+        "sort-packages": true
+    },
+    "scripts": {
+        "lint": "phpcs -s",
+        "lint:fix": "phpcbf",
+        "compat": "phpcs -s --standard=PHPCompatibilityWP --runtime-set testVersion 8.3- --extensions=php tao-schedule-update.php options.php tests",
+        "analyse": "phpstan analyse --memory-limit=512M --no-progress"
+    }
 }
