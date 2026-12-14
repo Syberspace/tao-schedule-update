@@ -22,6 +22,8 @@ try {
     await page.waitForFunction(() => window.wp?.data?.select('core/editor')?.getCurrentPostId());
     await page.keyboard.press('Escape');
   } else {
+    await page.locator('#preview-action').waitFor({ state: 'visible' });
+    assert.equal(await page.locator('#submitpost .misc-pub-curtime').isVisible(), false);
     await page.locator('#post #title').fill('Edited in classic');
   }
   await page.locator('#tao_sc_publish_pubdate_display.hasDatepicker').waitFor({ state: 'attached' });

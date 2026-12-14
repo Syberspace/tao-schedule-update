@@ -419,12 +419,15 @@ class TAO_ScheduleUpdate {
 			return;
 		}
 
-		// hides everything except the 'publish' button in the 'publish'-metabox.
-		echo '<style> #duplicate-action, #delete-action, #minor-publishing-actions, #misc-publishing-actions, #preview-action {display:none;} </style>'; // WPCS: XSS okay.
-
 		wp_enqueue_script( 'jquery-ui-datepicker' );
 		$url = 'https://ajax.googleapis.com/ajax/libs/jqueryui/1.10.3/themes/blitzer/jquery-ui.min.css';
 		wp_enqueue_style( 'jquery-ui-blitzer', $url, array(), '1.10.3' );
+		// Keep preview controls and third-party submit-box actions available.
+		wp_add_inline_style(
+			'jquery-ui-blitzer',
+			'#submitpost #delete-action, #submitpost #duplicate-action, #submitpost #save-action,
+			#submitpost .misc-pub-post-status, #submitpost .misc-pub-visibility, #submitpost .misc-pub-curtime { display: none; }'
+		);
 		wp_enqueue_script( self::$_tao_publish_status . '-datepicker.js', plugins_url( 'js/publish-datepicker.js', __FILE__ ), array( 'jquery-ui-datepicker' ), (string) filemtime( __DIR__ . '/js/publish-datepicker.js' ), true );
 
 		global $wp_locale;

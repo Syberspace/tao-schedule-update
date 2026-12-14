@@ -8,7 +8,11 @@ final class EditorTest extends ScheduledUpdateTestCase {
 		try {
 			set_current_screen( 'post' );
 			$post = get_post( $this->copy );
-			$this->renderHtml( static fn() => do_action( 'add_meta_boxes', 'post', $post ) );
+			self::assertSame( '', $this->renderHtml( static fn() => do_action( 'add_meta_boxes', 'post', $post ) ) );
+			self::assertTrue( wp_style_is( 'jquery-ui-blitzer' ) );
+			$css = implode( '', wp_styles()->get_data( 'jquery-ui-blitzer', 'after' ) );
+			self::assertStringContainsString( '#submitpost .misc-pub-curtime', $css );
+			self::assertDoesNotMatchRegularExpression( '/#(misc-publishing-actions|minor-publishing-actions|preview-action)\b/', $css );
 			self::assertTrue( wp_script_is( 'tao_sc_publish-datepicker.js' ) );
 			$html = $this->renderHtml( static fn() => TAO_ScheduleUpdate::create_meta_box( $post ) );
 		} finally {
