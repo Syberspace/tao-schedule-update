@@ -5,14 +5,14 @@ jQuery( document ).ready( function( $ ) {
 		dayNamesMin: TAOScheduleUpdate.datepicker.daynames, // Infused by wp_localize script
 		monthNames: TAOScheduleUpdate.datepicker.monthnames, // Infused by wp_localize script
 		dateFormat: TAOScheduleUpdate.datepicker.dateformat, // Infused by wp_localize script
-		minDate: new Date(),
+		minDate: $.datepicker.parseDate( 'dd.mm.yy', TAOScheduleUpdate.datepicker.today ),
 		showOtherMonths: true,
 		firstDay: 1,
 		altField: '#' + TAOScheduleUpdate.datepicker.elementid,
 		altFormat: 'dd.mm.yy'
 	};
 
-	$( '#' + TAOScheduleUpdate.datepicker.displayid ).datepicker( options );
+	$( '#' + TAOScheduleUpdate.datepicker.displayid ).prop( 'readOnly', true ).datepicker( options ).on( 'change', TAOScheduleUpdate.checkTime );
 
 	$( '#publish' ).val( TAOScheduleUpdate.text.save );
 

@@ -366,16 +366,9 @@ class TAO_ScheduleUpdate {
 		wp_enqueue_style( 'jquery-ui-blitzer', $url );
 		wp_enqueue_script( self::$_tao_publish_status . '-datepicker.js', plugins_url( 'js/publish-datepicker.js', __FILE__ ), array( 'jquery-ui-datepicker' ) );
 
-		$months = array();
-		for ( $i = 1; $i <= 12; $i++ ) {
-			$months[] = date_i18n( 'F', strtotime( '2014-' . $i . '-01 00:00:00' ) );
-		}
-		$days = array();
-		for ( $i = 23;$i <= 29;$i++ ) {
-			$days[] = date_i18n( 'D', strtotime( '2014-03-' . $i . ' 00:00:00' ) );
-		}
-
-		// Get WP date format and make it usable in the datepicker.
+		global $wp_locale;
+		$months = array_values( $wp_locale->month );
+		$days = array_values( $wp_locale->weekday_abbrev );
 		$df = get_option( 'date_format' );
 		$df = str_replace(
 			array( 'd',  'j', 'S', 'l',  'D', 'm',  'n', 'F',  'M', 'Y',  'y', 'c',        'r',         'U' ),
@@ -385,6 +378,7 @@ class TAO_ScheduleUpdate {
 
 		$js_data = array(
 			'datepicker' => array(
+				'today'      => wp_date( 'd.m.Y' ),
 				'daynames'   => $days,
 				'monthnames' => $months,
 				'elementid'  => self::$_tao_publish_status . '_pubdate',
@@ -412,23 +406,13 @@ class TAO_ScheduleUpdate {
 		wp_nonce_field( 'tao_schedule_' . $post->ID, self::$_tao_publish_status . '_nonce' );
 		$metaname = self::$_tao_publish_status . '_pubdate';
 		$stamp = get_post_meta( $post->ID, $metaname, true );
-		$date = '';
-		$time = '';
-		$offset = get_option( 'gmt_offset' ) * 3600;
-		$dateo = new DateTime( 'now', self::get_timezone_object() );
-		if ( $stamp ) {
-			$dateo->setTimestamp( $stamp );
+		$dateo = current_datetime();
+		if ( is_numeric( $stamp ) ) {
+			$dateo = $dateo->setTimestamp( (int) $stamp );
 		}
-		$time = $dateo->format( 'H:i' );
-		$date = date_i18n( get_option( 'date_format' ), $dateo->getTimestamp() + $offset );
-		$date2 = $dateo->format( 'd.m.Y' );
-
-		if ( ! $stamp && TAO_ScheduleUpdate_Options::get( 'tsu_nodate' ) === 'nothing' ) {
-			$date = '';
-		}
-		$dec_time = floatval( get_option( 'gmt_offset' ) );
-		$gmt_hour = floor( $dec_time );
-		$gmt_min = round( 60 * ($dec_time -$gmt_hour) );
+		$blank = ! $stamp && 'nothing' === TAO_ScheduleUpdate_Options::get( 'tsu_nodate' );
+		$date = $blank ? '' : wp_date( get_option( 'date_format' ), $dateo->getTimestamp() );
+		$date2 = $blank ? '' : $dateo->format( 'd.m.Y' );
 ?>
 			<p>
 				<strong><?php esc_html_e( 'Releasedate', 'tao-scheduleupdate-td' ); ?></strong>
@@ -446,15 +430,15 @@ class TAO_ScheduleUpdate {
 				<?php endfor; ?>
 			</select>:
 			<select name="<?php echo esc_attr( $metaname ); ?>_time_mins">
-				<?php for ( $i = 0; $i < 60; $i += 5 ) : ?>
-				<option value="<?php echo esc_attr( sprintf( '%02d', $i ) ); ?>" <?php echo intval( ceil( $dateo->format( 'i' ) / 10 ) * 10 ) === $i ? 'selected' : ''; ?>><?php echo esc_html( sprintf( '%02d', $i ) ); ?></option>
+				<?php for ( $i = 0; $i < 60; $i++ ) : ?>
+				<option value="<?php echo esc_attr( sprintf( '%02d', $i ) ); ?>" <?php echo (int) $dateo->format( 'i' ) === $i ? 'selected' : ''; ?>><?php echo esc_html( sprintf( '%02d', $i ) ); ?></option>
 				<?php endfor; ?>
 			</select>
-			<input type="hidden" name="tao_added_minutes" id="tao_used_gmt" value="<?php echo esc_attr( $gmt_hour >= 0 ? '+' : '-' ); echo esc_attr( sprintf( '%02d', $gmt_hour ) . ':' . sprintf( '%02d', $gmt_min ) ) ?>">
+			<input type="hidden" name="tao_added_minutes" id="tao_used_gmt" value="<?php echo esc_attr( current_datetime()->format( 'P' ) ); ?>">
 			<p>
 				<?php
 				// translators: timezone placeholder
-				echo sprintf( __( 'Please enter <i>Time</i> as %s', 'tao-scheduleupdate-td' ), self::get_timezone_string() ); // WPCS: XSS okay.
+				echo wp_kses( sprintf( __( 'Please enter <i>Time</i> as %s', 'tao-scheduleupdate-td' ), esc_html( wp_timezone_string() ) ), array( 'i' => array() ) );
 				?>
 			</p>
 			<p>
@@ -473,59 +457,24 @@ class TAO_ScheduleUpdate {
 	}
 
 
-	/**
-	 * Gets the currently set timezone..
-	 *
-	 * Retreives either the timezone_string or the gmt_offset.
-	 *
-	 * @see get_option
-	 *
-	 * @access private
-	 *
-	 * @return string The set timezone
-	 */
-	private static function get_timezone_string() {
-		$current_offset = get_option( 'gmt_offset' );
-		$tzstring = get_option( 'timezone_string' );
-
-		$check_zone_info = true;
-
-		// Remove old Etc mappings. Fallback to gmt_offset.
-		if ( false !== strpos( $tzstring, 'Etc/GMT' ) ) {
-			$tzstring = '';
+	// Round-trip to reject invalid calendar dates and skipped local times.
+	private static function local_timestamp( $input, $previous ) {
+		if ( ! preg_match( '/^[0-9]{2}[.][0-9]{2}[.][1-9][0-9]{3} [0-9]{2}:[0-9]{2}$/D', $input ) ) {
+			return false;
 		}
-
-		if ( empty( $tzstring ) ) { // Create a UTC+- zone if no timezone string exists.
-			$check_zone_info = false;
-			if ( 0 === $current_offset ) {
-				$tzstring = 'UTC+0';
-			} elseif ( $current_offset < 0 ) {
-				$tzstring = 'UTC' . $current_offset;
-			} else {
-				$tzstring = 'UTC+' . $current_offset;
-			}
+		$format = 'd.m.Y H:i';
+		$date = DateTimeImmutable::createFromFormat( '!' . $format, $input, wp_timezone() );
+		if ( ! $date || $date->format( $format ) !== $input ) {
+			return false;
 		}
-
-		return $tzstring;
-	}
-
-	/**
-	 * Creates a timezone object based on the option gmt_offset
-	 *
-	 * @see DateTimeZone
-	 *
-	 * @return DateTimeZone timezone specified by the gmt_offset option
-	 */
-	private static function get_timezone_object() {
-		$offset = intval( get_option( 'gmt_offset' ) * 3600 );
-		$ids = DateTimeZone::listIdentifiers();
-		foreach ( $ids as $timezone ) {
-			$tzo = new DateTimeZone( $timezone );
-			$dt = new DateTime( 'now', $tzo );
-			if ( $tzo->getOffset( $dt ) === $offset ) {
-				return $tzo;
-			}
+		// Preserve an existing occurrence during a repeated hour, otherwise choose the first.
+		if ( $previous && $date->setTimestamp( $previous )->format( $format ) === $input ) {
+			return $previous;
 		}
+		$prior = $date->setTimestamp( $date->getTimestamp() - DAY_IN_SECONDS );
+		$shift = $prior->getOffset() - $date->getOffset();
+		$first = $date->setTimestamp( $date->getTimestamp() - $shift );
+		return $shift > 0 && $first->format( $format ) === $input ? $first->getTimestamp() : $date->getTimestamp();
 	}
 
 	/**
@@ -557,9 +506,10 @@ class TAO_ScheduleUpdate {
 				'ID' => $post->ID,
 			) );
 		} elseif ( 'trash' === $old_status && $new_status === self::$_tao_publish_status ) {
-			wp_schedule_single_event( get_post_meta( $post->ID, self::$_tao_publish_status . '_pubdate', true ), 'tao_publish_post', array(
-				'ID' => $post->ID,
-			) );
+			$stamp = get_post_meta( $post->ID, self::$_tao_publish_status . '_pubdate', true );
+			if ( is_numeric( $stamp ) && $stamp > 0 && self::allowed( $post ) ) {
+				wp_schedule_single_event( (int) $stamp, 'tao_publish_post', array( 'ID' => $post->ID ) );
+			}
 		}
 	}
 
@@ -693,27 +643,44 @@ class TAO_ScheduleUpdate {
 			return;
 		}
 		$pub = self::$_tao_publish_status . '_pubdate';
-		$stampchange = false;
-		{
-			if ( isset( $_POST[ $pub ] ) && isset( $_POST[ $pub . '_time_hrs' ] ) && isset( $_POST[ $pub . '_time_mins' ] ) && ! empty( $_POST[ $pub ] ) ) {
-				$tz = self::get_timezone_object();
-				$stamp = DateTime::createFromFormat( 'd.m.Y H:i', sanitize_text_field( wp_unslash( $_POST[ $pub ] ) ) . ' ' . sanitize_text_field( wp_unslash( $_POST[ $pub . '_time_hrs' ] ) ) . ':' . sanitize_text_field( wp_unslash( $_POST[ $pub . '_time_mins' ] ) ), $tz )->getTimestamp(); // WPCS: XSS okay.
-				if ( ! $stamp || $stamp <= time() ) {
-					$stamp = strtotime( '+5 minutes' );
-					$stampchange = true;
-				}
-
-				wp_clear_scheduled_hook( 'tao_publish_post', array(
-					'ID' => $post_id,
-				) );
-				if ( ! $stampchange || TAO_ScheduleUpdate_Options::get( 'tsu_nodate' ) === 'publish' ) {
-					update_post_meta( $post_id, $pub, $stamp );
-					wp_schedule_single_event( $stamp, 'tao_publish_post', array(
-						'ID' => $post_id,
-					) );
-				}
+		$fields = array();
+		foreach ( array( $pub, $pub . '_time_hrs', $pub . '_time_mins' ) as $key ) {
+			if ( ! is_string( $_POST[ $key ] ?? null ) ) {
+				return;
 			}
+			$fields[] = wp_unslash( $_POST[ $key ] );
 		}
+		list( $day, $hour, $minute ) = $fields;
+		$old = (int) get_post_meta( $post_id, $pub, true );
+		$stamp = '' === $day ? 0 : self::local_timestamp( "$day $hour:$minute", $old );
+		if ( false === $stamp ) {
+			wp_die( esc_html__( 'Invalid or nonexistent local time. The previous schedule was kept.', 'tao-scheduleupdate-td' ) );
+		}
+		if ( $stamp <= time() ) {
+			$stamp = 'publish' === TAO_ScheduleUpdate_Options::get( 'tsu_nodate' ) ? time() + 300 : 0;
+		}
+		$args = array( 'ID' => $post_id );
+		$prior = wp_next_scheduled( 'tao_publish_post', $args );
+		if ( $prior === $stamp && $old === $stamp ) {
+			return;
+		}
+		if ( false === wp_clear_scheduled_hook( 'tao_publish_post', $args ) ) {
+			return;
+		}
+		if ( ! $stamp ) {
+			delete_post_meta( $post_id, $pub );
+			return;
+		}
+		if ( wp_schedule_single_event( $stamp, 'tao_publish_post', $args ) ) {
+			if ( $old === $stamp || update_post_meta( $post_id, $pub, $stamp ) ) {
+				return;
+			}
+			wp_unschedule_event( $stamp, 'tao_publish_post', $args );
+		}
+		if ( $prior ) {
+			wp_schedule_single_event( $prior, 'tao_publish_post', $args );
+		}
+		wp_die( esc_html__( 'Could not save schedule.', 'tao-scheduleupdate-td' ) );
 	}
 
 	/**
@@ -758,7 +725,7 @@ class TAO_ScheduleUpdate {
 		$post->guid = $orig->guid;
 		$post->post_parent = $orig->post_parent;
 		$post->post_status = $orig->post_status;
-		$post_date = date_i18n( 'Y-m-d H:i:s' );
+		$post_date = current_time( 'mysql' );
 
 		/**
 		 * Filter the new posts' post date
@@ -783,7 +750,7 @@ class TAO_ScheduleUpdate {
 
 	/**
 	 * Wrapper function for cron automated publishing
-	 * disables the kses filters before and reenables them after the post has been published
+	 * Leaves the current KSES policy intact.
 	 *
 	 * @param int $post_id the post's id.
 	 *
@@ -797,18 +764,14 @@ class TAO_ScheduleUpdate {
 	/**
 	 * Reformats a timestamp into human readable publishing date and time
 	 *
-	 * @see date_i18n, DateTime, TAO_ScheduleUpdate::get_timezone_object
+	 * @see wp_date
 	 *
 	 * @param int $stamp unix timestamp to be formatted.
 	 *
 	 * @return string the formatted timestamp
 	 */
 	public static function get_pubdate( $stamp ) {
-		$date = new DateTime( 'now', self::get_timezone_object() );
-		$date->setTimestamp( $stamp );
-		$offset = get_option( 'gmt_offset' ) * 3600;
-		$str = date_i18n( get_option( 'date_format' ) . ' ' . get_option( 'time_format' ) . ' \U\T\CO', $date->getTimestamp() + $offset );
-		return $str;
+		return is_numeric( $stamp ) ? wp_date( get_option( 'date_format' ) . ' ' . get_option( 'time_format' ) . ' \U\T\CO', (int) $stamp ) : '';
 	}
 
 }
