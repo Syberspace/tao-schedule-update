@@ -25,6 +25,9 @@ class TAO_ScheduleUpdate_Options {
 				$options[ $key ] = 'on';
 			}
 		}
+		if ( in_array( $input['tsu_preserve_original'] ?? null, array( 'on', 'off' ), true ) ) {
+			$options['tsu_preserve_original'] = $input['tsu_preserve_original'];
+		}
 		return $options;
 	}
 
@@ -89,6 +92,30 @@ class TAO_ScheduleUpdate_Options {
 				'class'     => 'tsu_row',
 			)
 		);
+
+		add_settings_field(
+			'tsu_field_preserve_original',
+			__( 'Scheduled publication', 'tao-scheduleupdate-td' ),
+			array( __CLASS__, 'field_preserve_original_cb' ),
+			'tsu',
+			'tsu_section',
+			array( 'label_for' => 'tsu_preserve_original' )
+		);
+	}
+
+	/**
+	 * Submit an explicit off value so older settings default to preservation.
+	 */
+	public static function field_preserve_original_cb() {
+		?>
+		<input type="hidden" name="tsu_options[tsu_preserve_original]" value="off">
+		<label for="tsu_preserve_original">
+			<input id="tsu_preserve_original" type="checkbox" name="tsu_options[tsu_preserve_original]" value="on"
+				<?php checked( self::get( 'tsu_preserve_original' ), 'on' ); ?>>
+			<?php esc_html_e( 'Keep the original author and publication date', 'tao-scheduleupdate-td' ); ?>
+		</label>
+		<p class="description"><?php esc_html_e( 'Uncheck to use the scheduled copy’s author and the time the update is published. This can change date-based permalinks.', 'tao-scheduleupdate-td' ); ?></p>
+		<?php
 	}
 
 	/**
@@ -97,7 +124,7 @@ class TAO_ScheduleUpdate_Options {
 	 * @return void
 	 */
 	public static function load_options() {
-		self::$_tao_publish_options = get_option( 'tsu_options' );
+		self::$_tao_publish_options = wp_parse_args( get_option( 'tsu_options', array() ), array( 'tsu_preserve_original' => 'on' ) );
 	}
 
 	/**

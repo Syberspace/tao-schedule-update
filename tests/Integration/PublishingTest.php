@@ -44,6 +44,37 @@ final class PublishingTest extends ScheduledUpdateTestCase {
 		self::assertFalse( $this->nextEvent() );
 	}
 
+	public static function publicationPreferences(): iterable {
+		yield 'legacy settings' => [ [], true ];
+		yield 'enabled' => [ [ 'tsu_preserve_original' => 'on' ], true ];
+		yield 'disabled' => [ [ 'tsu_preserve_original' => 'off' ], false ];
+	}
+
+	#[DataProvider( 'publicationPreferences' )]
+	public function test_publication_uses_current_author_and_date_preference( array $settings, bool $preserve ): void {
+		update_option( 'tsu_options', $settings );
+		TAO_ScheduleUpdate_Options::load_options();
+		$author = $this->contributor();
+		// The second 01:30 in New York after daylight saving time ends.
+		wp_update_post( [
+			'ID' => $this->original,
+			'post_author' => $author,
+			'post_date' => '2021-11-07 01:30:00',
+			'post_date_gmt' => '2021-11-07 06:30:00',
+		] );
+		$start = time();
+		self::assertSame( $this->original, TAO_ScheduleUpdate::publish_post( $this->copy ) );
+		$post = get_post( $this->original );
+		self::assertSame( $preserve ? $author : 1, (int) $post->post_author );
+		if ( $preserve ) {
+			self::assertSame( '2021-11-07 01:30:00', $post->post_date );
+			self::assertSame( '2021-11-07 06:30:00', $post->post_date_gmt );
+		} else {
+			self::assertGreaterThanOrEqual( $start, strtotime( $post->post_date_gmt . ' UTC' ) );
+			self::assertSame( get_date_from_gmt( $post->post_date_gmt ), $post->post_date );
+		}
+	}
+
 	public static function failures(): iterable {
 		yield 'taxonomy read' => [ 'get_object_terms', static fn() => new WP_Error( 'read_failed' ) ];
 		yield 'post update' => [ 'wp_insert_post_empty_content', static fn() => true ];

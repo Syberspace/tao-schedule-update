@@ -3,13 +3,16 @@ use PHPUnit\Framework\Attributes\DataProvider;
 
 final class OptionsTest extends WordPressTestCase {
 	public function test_settings_discard_invalid_and_unrecognized_values(): void {
-		$input = [ 'tsu_visible' => [], 'tsu_nodate' => 'bogus', 'extra' => 'bad' ];
+		$input = [ 'tsu_visible' => [], 'tsu_nodate' => 'bogus', 'extra' => 'bad', 'tsu_preserve_original' => [] ];
 		self::assertSame( [ 'tsu_nodate' => 'nothing' ], TAO_ScheduleUpdate_Options::sanitize( $input ) );
 	}
 
 	public static function preferences(): iterable {
 		foreach ( [ 'nothing', 'publish' ] as $policy ) {
 			$base = [ 'tsu_nodate' => $policy ];
+			foreach ( [ 'on', 'off' ] as $value ) {
+				yield "$policy preserve $value" => [ $base + [ 'tsu_preserve_original' => $value ] ];
+			}
 			yield "$policy default" => [ $base ];
 			yield "$policy visible" => [ $base + [ 'tsu_visible' => 'on' ] ];
 			yield "$policy recursive" => [ $base + [ 'tsu_recursive' => 'on' ] ];
@@ -36,6 +39,9 @@ final class OptionsTest extends WordPressTestCase {
 			self::assertStringContainsString( '&lt;em&gt;Schedule&lt;/em&gt;', $html );
 			self::assertStringContainsString( 'name="_wpnonce"', $html );
 			self::assertMatchesRegularExpression( '/value="' . $policy . '"\s+selected=/', $html );
+			self::assertStringContainsString( 'name="tsu_options[tsu_preserve_original]" value="off"', $html );
+			self::assertSame( 1, preg_match( '/<input id="tsu_preserve_original"[^>]*>/', $html, $match ) );
+			self::assertSame( 'on' === ( $expected['tsu_preserve_original'] ?? 'on' ), str_contains( $match[0], 'checked=' ) );
 			foreach ( [ 'tsu_visible', 'tsu_recursive' ] as $name ) {
 				self::assertSame( 1, preg_match( '/<input id="' . $name . '"[^>]*>/', $html, $match ) );
 				self::assertSame( isset( $expected[ $name ] ), str_contains( $match[0], 'checked=' ) );
@@ -69,6 +75,7 @@ final class OptionsTest extends WordPressTestCase {
 	public function test_missing_preferences_and_unsafe_field_names(): void {
 		delete_option( 'tsu_options' );
 		TAO_ScheduleUpdate_Options::load_options();
+		self::assertSame( 'on', TAO_ScheduleUpdate_Options::get( 'tsu_preserve_original' ) );
 		self::assertNull( TAO_ScheduleUpdate_Options::get( 'tsu_visible' ) );
 		self::assertSame( [ 'tsu_nodate' => 'nothing' ], TAO_ScheduleUpdate_Options::sanitize( null ) );
 		$html = $this->renderHtml( static fn() => TAO_ScheduleUpdate_Options::field_visible_cb( [ 'label_for' => '"><script>' ] ) );

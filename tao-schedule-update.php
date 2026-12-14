@@ -946,7 +946,11 @@ class TAO_ScheduleUpdate {
 		$post->post_parent = $orig->post_parent;
 		$post->post_status = $orig->post_status;
 		$now               = current_datetime();
-		$post_date         = $now->format( 'Y-m-d H:i:s' );
+		$preserve          = 'on' === TAO_ScheduleUpdate_Options::get( 'tsu_preserve_original' );
+		$post_date         = $preserve ? $orig->post_date : $now->format( 'Y-m-d H:i:s' );
+		if ( $preserve ) {
+			$post->post_author = $orig->post_author;
+		}
 
 		/**
 		 * Filter the new posts' post date
@@ -957,18 +961,24 @@ class TAO_ScheduleUpdate {
 		 */
 		$post_date = apply_filters( 'TAO_ScheduleUpdate\\publish_post_date', $post_date, $post, $orig ); // phpcs:ignore WordPress.NamingConventions.ValidHookName -- Existing public hook.
 
-		if ( ! is_string( $post_date ) || str_contains( $post_date, chr( 0 ) ) ) {
-			return false;
+		if ( $preserve && $post_date === $orig->post_date ) {
+			// Local time alone cannot identify the original instant during a DST overlap.
+			$post->post_date     = $orig->post_date;
+			$post->post_date_gmt = $orig->post_date_gmt;
+		} else {
+			if ( ! is_string( $post_date ) || str_contains( $post_date, chr( 0 ) ) ) {
+				return false;
+			}
+			$date = DateTimeImmutable::createFromFormat( '!Y-m-d H:i:s', $post_date, wp_timezone() );
+			if ( ! $date || $date->format( 'Y-m-d H:i:s' ) !== $post_date ) {
+				return false;
+			}
+			$post->post_date = $post_date;
+			// Preserve the actual instant even during the second occurrence of a local hour.
+			$post->post_date_gmt = $post_date === $now->format( 'Y-m-d H:i:s' )
+				? gmdate( 'Y-m-d H:i:s', $now->getTimestamp() )
+				: get_gmt_from_date( $post_date );
 		}
-		$date = DateTimeImmutable::createFromFormat( '!Y-m-d H:i:s', $post_date, wp_timezone() );
-		if ( ! $date || $date->format( 'Y-m-d H:i:s' ) !== $post_date ) {
-			return false;
-		}
-		$post->post_date = $post_date;
-		// Preserve the actual instant even during the second occurrence of a local hour.
-		$post->post_date_gmt = $post_date === $now->format( 'Y-m-d H:i:s' )
-			? gmdate( 'Y-m-d H:i:s', $now->getTimestamp() )
-			: get_gmt_from_date( $post_date );
 
 		$undo = array();
 		if ( ! self::sync( $post_id, $orig->ID, $undo ) ) {
