@@ -30,7 +30,7 @@ class TAO_ScheduleUpdate {
 	 * @access public
 	 * @var string
 	 */
-	public static $tao_publish_label         = 'Scheduled Update';
+	public static $tao_publish_label = 'Scheduled Update';
 
 	/**
 	 * Title for the Publish Metabox
@@ -38,15 +38,15 @@ class TAO_ScheduleUpdate {
 	 * @access protected
 	 * @var string
 	 */
-	protected static $_tao_publish_metabox    = 'Scheduled Update';
+	protected static $_tao_publish_metabox = 'Scheduled Update';
 
 	/**
-	 * Status for wordpress posts
+	 * Status for WordPress posts
 	 *
 	 * @access protected
 	 * @var string
 	 */
-	protected static $_tao_publish_status     = 'tao_sc_publish';
+	protected static $_tao_publish_status = 'tao_sc_publish';
 
 
 	/**
@@ -58,14 +58,14 @@ class TAO_ScheduleUpdate {
 	 * @return void
 	 */
 	public static function init() {
-		require_once dirname( __FILE__ ) . '/options.php';
+		require_once __DIR__ . '/options.php';
 
 		self::load_plugin_textdomain();
-		self::$tao_publish_label   = __( 'Scheduled Update', 'tao-scheduleupdate-td' );
+		self::$tao_publish_label    = __( 'Scheduled Update', 'tao-scheduleupdate-td' );
 		self::$_tao_publish_metabox = __( 'Scheduled Update', 'tao-scheduleupdate-td' );
 		self::register_post_status();
 
-		$pt = TAO_ScheduleUpdate::get_post_types();
+		$pt = self::get_post_types();
 		foreach ( $pt as $type ) {
 			add_action( 'manage_edit-' . $type->name . '_columns', array( 'TAO_ScheduleUpdate', 'manage_pages_columns' ) );
 			add_filter( 'manage_' . $type->name . '_posts_custom_column', array( 'TAO_ScheduleUpdate', 'manage_pages_custom_column' ), 10, 2 );
@@ -92,9 +92,12 @@ class TAO_ScheduleUpdate {
 	 * @return array Array of all registered post type as objects
 	 */
 	private static function get_post_types() {
-		return get_post_types( array(
-			'public' => true,
-		), 'objects' );
+		return get_post_types(
+			array(
+				'public' => true,
+			),
+			'objects'
+		);
 	}
 
 
@@ -125,8 +128,8 @@ class TAO_ScheduleUpdate {
 	}
 
 	private static function original( $copy ) {
-		$id = get_post_meta( $copy->ID, self::$_tao_publish_status . '_original', true );
-		$id = filter_var( $id, FILTER_VALIDATE_INT, array( 'options' => array( 'min_range' => 1 ) ) );
+		$id       = get_post_meta( $copy->ID, self::$_tao_publish_status . '_original', true );
+		$id       = filter_var( $id, FILTER_VALIDATE_INT, array( 'options' => array( 'min_range' => 1 ) ) );
 		$original = $id ? get_post( $id ) : null;
 		if ( ! $original || $original->ID === $copy->ID || $original->post_type !== $copy->post_type
 			|| in_array( $original->post_status, array( 'trash', 'auto-draft', self::$_tao_publish_status ), true ) ) {
@@ -142,8 +145,8 @@ class TAO_ScheduleUpdate {
 		}
 		$post = get_post( $args[0] );
 		if ( $post && self::$_tao_publish_status === $post->post_status ) {
-			$type = get_post_type_object( $post->post_type );
-			$caps[] = $type ? $type->cap->publish_posts : 'do_not_allow';
+			$type     = get_post_type_object( $post->post_type );
+			$caps[]   = $type ? $type->cap->publish_posts : 'do_not_allow';
 			$original = self::original( $post );
 			if ( $original && ! user_can( $user_id, 'edit_post', $original->ID ) ) {
 				$caps[] = 'do_not_allow';
@@ -175,7 +178,7 @@ class TAO_ScheduleUpdate {
 	}
 
 	private static function action_post( $action ) {
-		$id = self::request_id( 'post' );
+		$id    = self::request_id( 'post' );
 		$nonce = $_REQUEST['n'] ?? '';
 		if ( ! $id || ! is_string( $nonce ) || ! wp_verify_nonce( wp_unslash( $nonce ), $action . $id ) ) {
 			wp_die( esc_html__( 'Invalid request.', 'tao-scheduleupdate-td' ), '', array( 'response' => 403 ) );
@@ -241,8 +244,8 @@ class TAO_ScheduleUpdate {
 	 * @global $post
 	 */
 	public static function display_post_states( $states, $post = null ) {
-		$post = get_post( $post );
-		$arg = get_query_var( 'post_status' );
+		$post           = get_post( $post );
+		$arg            = get_query_var( 'post_status' );
 		$the_post_types = self::get_post_types();
 		// default states for non public posts.
 		if ( ! $post || ! isset( $the_post_types[ $post->post_type ] ) ) {
@@ -281,7 +284,7 @@ class TAO_ScheduleUpdate {
 		}
 		$copy = '?action=workflow_copy_to_publish&post=' . $post->ID . '&n=' . wp_create_nonce( 'workflow_copy_to_publish' . $post->ID );
 		if ( $post->post_status === self::$_tao_publish_status ) {
-			$action = '?action=workflow_publish_now&post=' . $post->ID . '&n=' . wp_create_nonce( 'workflow_publish_now' . $post->ID );
+			$action                 = '?action=workflow_publish_now&post=' . $post->ID . '&n=' . wp_create_nonce( 'workflow_publish_now' . $post->ID );
 			$actions['publish_now'] = '<a href="' . esc_url( admin_url( 'admin.php' . $action ) ) . '">' . esc_html__( 'Publish Now', 'tao-scheduleupdate-td' ) . '</a>';
 			if ( self::allowed( $post, true ) ) {
 				$actions['copy_to_publish'] = '<a href="' . esc_url( admin_url( 'admin.php' . $copy ) ) . '">' . esc_html__( 'Schedule recursive', 'tao-scheduleupdate-td' ) . '</a>';
@@ -342,7 +345,7 @@ class TAO_ScheduleUpdate {
 	 */
 	public static function admin_action_workflow_copy_to_publish() {
 		$post = self::action_post( 'workflow_copy_to_publish' );
-		$id = self::create_publishing_post( $post );
+		$id   = self::create_publishing_post( $post );
 		if ( ! $id ) {
 			wp_die( esc_html__( 'Could not schedule update.', 'tao-scheduleupdate-td' ) );
 		}
@@ -390,16 +393,16 @@ class TAO_ScheduleUpdate {
 
 		global $wp_locale;
 		$months = array_values( $wp_locale->month );
-		$days = array_values( $wp_locale->weekday_abbrev );
-		$df = get_option( 'date_format' );
-		$df = str_replace(
-			array( 'd',  'j', 'S', 'l',  'D', 'm',  'n', 'F',  'M', 'Y',  'y', 'c',        'r',         'U' ),
-			array( 'dd', 'd', '',  'DD', 'D', 'mm', 'm', 'MM', 'M', 'yy', 'y', 'yy-mm-dd', 'D, d M yy', '@' ),
+		$days   = array_values( $wp_locale->weekday_abbrev );
+		$df     = get_option( 'date_format' );
+		$df     = str_replace(
+			array( 'd', 'j', 'S', 'l', 'D', 'm', 'n', 'F', 'M', 'Y', 'y', 'c', 'r', 'U' ),
+			array( 'dd', 'd', '', 'DD', 'D', 'mm', 'm', 'MM', 'M', 'yy', 'y', 'yy-mm-dd', 'D, d M yy', '@' ),
 			$df
 		);
 
 		$js_data = array(
-			'nonce' => wp_create_nonce( 'load_pubdate' ),
+			'nonce'      => wp_create_nonce( 'load_pubdate' ),
 			'datepicker' => array(
 				'today'      => wp_date( 'd.m.Y' ),
 				'daynames'   => $days,
@@ -408,7 +411,7 @@ class TAO_ScheduleUpdate {
 				'displayid'  => self::$_tao_publish_status . '_pubdate_display',
 				'dateformat' => $df,
 			),
-			'text' => array(
+			'text'       => array(
 				'save' => __( 'Save' ),
 			),
 		);
@@ -428,15 +431,15 @@ class TAO_ScheduleUpdate {
 	public static function create_meta_box( $post ) {
 		wp_nonce_field( 'tao_schedule_' . $post->ID, self::$_tao_publish_status . '_nonce' );
 		$metaname = self::$_tao_publish_status . '_pubdate';
-		$stamp = get_post_meta( $post->ID, $metaname, true );
-		$dateo = current_datetime();
+		$stamp    = get_post_meta( $post->ID, $metaname, true );
+		$dateo    = current_datetime();
 		if ( is_numeric( $stamp ) ) {
 			$dateo = $dateo->setTimestamp( (int) $stamp );
 		}
 		$blank = ! $stamp && 'publish' !== TAO_ScheduleUpdate_Options::get( 'tsu_nodate' );
-		$date = $blank ? '' : wp_date( get_option( 'date_format' ), $dateo->getTimestamp() );
+		$date  = $blank ? '' : wp_date( get_option( 'date_format' ), $dateo->getTimestamp() );
 		$date2 = $blank ? '' : $dateo->format( 'd.m.Y' );
-?>
+		?>
 			<p>
 				<strong><?php esc_html_e( 'Releasedate', 'tao-scheduleupdate-td' ); ?></strong>
 			</p>
@@ -476,7 +479,7 @@ class TAO_ScheduleUpdate {
 					} else {
 						echo esc_html__( 'This post will be published 5 minutes from now.', 'tao-scheduleupdate-td' );
 					}
-?>
+					?>
 				</div>
 			</p>
 		<?php
@@ -489,7 +492,7 @@ class TAO_ScheduleUpdate {
 			return false;
 		}
 		$format = 'd.m.Y H:i';
-		$date = DateTimeImmutable::createFromFormat( '!' . $format, $input, wp_timezone() );
+		$date   = DateTimeImmutable::createFromFormat( '!' . $format, $input, wp_timezone() );
 		if ( ! $date || $date->format( $format ) !== $input ) {
 			return false;
 		}
@@ -514,9 +517,12 @@ class TAO_ScheduleUpdate {
 	 */
 	public static function prevent_status_change( $new_status, $old_status, $post ) {
 		if ( self::$_tao_publish_status === $old_status && 'trash' === $new_status ) {
-			wp_clear_scheduled_hook( 'tao_publish_post', array(
-				'ID' => $post->ID,
-			) );
+			wp_clear_scheduled_hook(
+				'tao_publish_post',
+				array(
+					'ID' => $post->ID,
+				)
+			);
 		} elseif ( 'trash' === $old_status && $new_status === self::$_tao_publish_status ) {
 			$stamp = get_post_meta( $post->ID, self::$_tao_publish_status . '_pubdate', true );
 			if ( is_numeric( $stamp ) && $stamp > 0 && self::allowed( $post ) ) {
@@ -587,10 +593,19 @@ class TAO_ScheduleUpdate {
 	}
 
 	private static function metadata( $id ) {
-		$skip = array(
-			'tao_sc_publish_original', 'tao_sc_publish_pubdate', '_tao_sc_meta_keys', self::PUBLISH_LOCK,
-			'_edit_lock', '_edit_last', '_wp_old_slug', '_wp_old_date', '_wp_desired_post_slug',
-			'_wp_trash_meta_status', '_wp_trash_meta_time', '_wp_trash_meta_comments_status',
+		$skip   = array(
+			'tao_sc_publish_original',
+			'tao_sc_publish_pubdate',
+			'_tao_sc_meta_keys',
+			self::PUBLISH_LOCK,
+			'_edit_lock',
+			'_edit_last',
+			'_wp_old_slug',
+			'_wp_old_date',
+			'_wp_desired_post_slug',
+			'_wp_trash_meta_status',
+			'_wp_trash_meta_time',
+			'_wp_trash_meta_comments_status',
 		);
 		$fields = array();
 		foreach ( get_post_custom_keys( $id ) ?: array() as $key ) {
@@ -617,13 +632,23 @@ class TAO_ScheduleUpdate {
 	private static function snapshot( $id, $type ) {
 		$terms = array();
 		foreach ( get_object_taxonomies( $type ) as $taxonomy ) {
-			$ids = wp_get_object_terms( $id, $taxonomy, array( 'orderby' => 'term_order', 'fields' => 'ids' ) );
+			$ids = wp_get_object_terms(
+				$id,
+				$taxonomy,
+				array(
+					'orderby' => 'term_order',
+					'fields'  => 'ids',
+				)
+			);
 			if ( is_wp_error( $ids ) ) {
 				return false;
 			}
 			$terms[ $taxonomy ] = array_map( 'intval', $ids );
 		}
-		return array( 'terms' => $terms, 'fields' => self::metadata( $id ) );
+		return array(
+			'terms'  => $terms,
+			'fields' => self::metadata( $id ),
+		);
 	}
 
 	private static function restore( $id, $undo ) {
@@ -646,17 +671,20 @@ class TAO_ScheduleUpdate {
 			return false;
 		}
 		$source = self::snapshot( $from, get_post_type( $from ) );
-		$dest = self::snapshot( $to, get_post_type( $to ) );
+		$dest   = self::snapshot( $to, get_post_type( $to ) );
 		if ( ! $source || ! $dest ) {
 			return false;
 		}
-		$undo = array( 'terms' => array(), 'fields' => array() );
+		$undo = array(
+			'terms'  => array(),
+			'fields' => array(),
+		);
 		foreach ( $source['terms'] as $taxonomy => $ids ) {
 			if ( $ids === $dest['terms'][ $taxonomy ] ) {
 				continue;
 			}
 			$undo['terms'][ $taxonomy ] = $dest['terms'][ $taxonomy ];
-			$result = wp_set_object_terms( $to, $ids, $taxonomy );
+			$result                     = wp_set_object_terms( $to, $ids, $taxonomy );
 			if ( is_wp_error( $result ) || count( $result ) !== count( $ids ) ) {
 				self::restore( $to, $undo );
 				return false;
@@ -700,7 +728,7 @@ class TAO_ScheduleUpdate {
 			|| ! self::allowed( $post ) ) {
 			return;
 		}
-		$pub = self::$_tao_publish_status . '_pubdate';
+		$pub    = self::$_tao_publish_status . '_pubdate';
 		$fields = array();
 		foreach ( array( $pub, $pub . '_time_hrs', $pub . '_time_mins' ) as $key ) {
 			if ( ! is_string( $_POST[ $key ] ?? null ) ) {
@@ -709,15 +737,15 @@ class TAO_ScheduleUpdate {
 			$fields[] = wp_unslash( $_POST[ $key ] );
 		}
 		list( $day, $hour, $minute ) = $fields;
-		$old = (int) get_post_meta( $post_id, $pub, true );
-		$stamp = '' === $day ? 0 : self::local_timestamp( "$day $hour:$minute", $old );
+		$old                         = (int) get_post_meta( $post_id, $pub, true );
+		$stamp                       = '' === $day ? 0 : self::local_timestamp( "$day $hour:$minute", $old );
 		if ( false === $stamp ) {
 			wp_die( esc_html__( 'Invalid or nonexistent local time. The previous schedule was kept.', 'tao-scheduleupdate-td' ) );
 		}
 		if ( $stamp <= time() ) {
 			$stamp = 'publish' === TAO_ScheduleUpdate_Options::get( 'tsu_nodate' ) ? time() + 300 : 0;
 		}
-		$args = array( 'ID' => $post_id );
+		$args  = array( 'ID' => $post_id );
 		$prior = wp_next_scheduled( 'tao_publish_post', $args );
 		if ( $prior === $stamp && $old === $stamp ) {
 			return;
@@ -743,13 +771,13 @@ class TAO_ScheduleUpdate {
 
 	/** Serialize copies targeting the same original, including across PHP workers. */
 	public static function publish_post( $post_id ) {
-		$copy = $post_id ? get_post( $post_id ) : null;
+		$copy     = $post_id ? get_post( $post_id ) : null;
 		$original = $copy ? self::original( $copy ) : null;
 		if ( ! $original || self::$_tao_publish_status !== $copy->post_status ) {
 			return false;
 		}
 
-		$id = $original->ID;
+		$id  = $original->ID;
 		$now = time();
 		foreach ( get_post_meta( $id, self::PUBLISH_LOCK ) as $claim ) {
 			if ( ! is_string( $claim ) || ! preg_match( '/^([0-9]+):[a-f0-9-]+$/D', $claim, $matches )
@@ -784,7 +812,7 @@ class TAO_ScheduleUpdate {
 				if ( ! is_numeric( $due ) || $due <= 0 || $due > time() ) {
 					return false;
 				}
-				$actor = (int) $post->post_author;
+				$actor  = (int) $post->post_author;
 				$editor = (int) get_post_meta( $post_id, '_edit_last', true );
 				if ( $editor && ! self::allowed( $post, false, $editor ) ) {
 					return false;
@@ -811,13 +839,13 @@ class TAO_ScheduleUpdate {
 
 		$post = clone $post;
 
-		$post->ID = $orig->ID;
-		$post->post_name = $orig->post_name;
-		$post->guid = $orig->guid;
+		$post->ID          = $orig->ID;
+		$post->post_name   = $orig->post_name;
+		$post->guid        = $orig->guid;
 		$post->post_parent = $orig->post_parent;
 		$post->post_status = $orig->post_status;
-		$now = current_datetime();
-		$post_date = $now->format( 'Y-m-d H:i:s' );
+		$now               = current_datetime();
+		$post_date         = $now->format( 'Y-m-d H:i:s' );
 
 		/**
 		 * Filter the new posts' post date
@@ -877,30 +905,49 @@ class TAO_ScheduleUpdate {
 	public static function get_pubdate( $stamp ) {
 		return is_numeric( $stamp ) ? wp_date( get_option( 'date_format' ) . ' ' . get_option( 'time_format' ) . ' \U\T\CO', (int) $stamp ) : '';
 	}
-
 }
 
 add_filter( 'map_meta_cap', array( 'TAO_ScheduleUpdate', 'edit_caps' ), 10, 4 );
 
 // Preserve status before WordPress fires publication hooks, without a second save.
-add_filter( 'wp_insert_post_data', static function ( $data, $postarr ) {
-	if ( ! empty( $postarr['ID'] ) && 'trash' !== $data['post_status']
+add_filter(
+	'wp_insert_post_data',
+	static function ( $data, $postarr ) {
+		if ( ! empty( $postarr['ID'] ) && 'trash' !== $data['post_status']
 		&& 'tao_sc_publish' === get_post_status( $postarr['ID'] ) ) {
-		$data['post_status'] = 'tao_sc_publish';
-	}
-	return $data;
-}, 10, 2 );
+			$data['post_status'] = 'tao_sc_publish';
+		}
+		return $data;
+	},
+	10,
+	2
+);
 
-add_filter( 'wp_untrash_post_status', static function ( $status, $id, $previous ) {
-	return 'tao_sc_publish' === $previous ? $previous : $status;
-}, 10, 3 );
+add_filter(
+	'wp_untrash_post_status',
+	static function ( $status, $id, $previous ) {
+		return 'tao_sc_publish' === $previous ? $previous : $status;
+	},
+	10,
+	3
+);
 
 // Keep workflow keys out of the generic custom fields editor.
-add_filter( 'is_protected_meta', static function ( $protected, $key, $type ) {
-	return $protected || ( 'post' === $type && in_array( strtolower( $key ), array(
-		'tao_sc_publish_original', 'tao_sc_publish_pubdate',
-	), true ) );
-}, 10, 3 );
+add_filter(
+	'is_protected_meta',
+	static function ( $protected, $key, $type ) {
+		return $protected || ( 'post' === $type && in_array(
+			strtolower( $key ),
+			array(
+				'tao_sc_publish_original',
+				'tao_sc_publish_pubdate',
+			),
+			true
+		) );
+	},
+	10,
+	3
+);
 
 add_action( 'save_post', array( 'TAO_ScheduleUpdate', 'save_meta' ), 10, 2 );
 add_action( 'tao_publish_post', array( 'TAO_ScheduleUpdate', 'cron_publish_post' ) );

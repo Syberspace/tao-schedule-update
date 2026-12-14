@@ -32,7 +32,7 @@ class TAO_ScheduleUpdate_Options {
 	protected static $_tao_publish_options = array();
 
 	/**
-	 * Registers all needed options via the wordpress settings API
+	 * Registers all needed options via the WordPress settings API
 	 *
 	 * @see register_settig, add_settings_section, add_settings_field
 	 *
@@ -109,7 +109,7 @@ class TAO_ScheduleUpdate_Options {
 	}
 
 	/**
-	 * Registers the option page within wordpress
+	 * Registers the option page within WordPress
 	 *
 	 * @see add_options_page
 	 *
@@ -135,7 +135,7 @@ class TAO_ScheduleUpdate_Options {
 	 */
 	public static function field_nodate_cb( $args ) {
 		$options = get_option( 'tsu_options' );
-?>
+		?>
 		<select id="<?php echo esc_attr( $args['label_for'] ); ?>"
 				name="tsu_options[<?php echo esc_attr( $args['label_for'] ); ?>]"
 		>
@@ -167,11 +167,11 @@ class TAO_ScheduleUpdate_Options {
 		if ( isset( $options[ $args['label_for'] ] ) ) {
 			$checked = 'checked="checked"';
 		}
-?>
+		?>
 		<label for="<?php echo esc_attr( $args['label_for'] ); ?>">
 			<input id="<?php echo esc_attr( $args['label_for'] ); ?>"
-				   type="checkbox"
-				   name="tsu_options[<?php echo esc_attr( $args['label_for'] ); ?>]"
+					type="checkbox"
+					name="tsu_options[<?php echo esc_attr( $args['label_for'] ); ?>]"
 					<?php echo $checked; // WPCS: XSS okay. ?>
 			>
 			<?php echo esc_html( __( 'Scheduled posts are visible for anonymous users in the frontend', 'tao-scheduleupdate-td' ) ); ?>
@@ -193,11 +193,11 @@ class TAO_ScheduleUpdate_Options {
 		if ( isset( $options[ $args['label_for'] ] ) ) {
 			$checked = 'checked="checked"';
 		}
-?>
+		?>
 		<label for="<?php echo esc_attr( $args['label_for'] ); ?>">
 			<input id="<?php echo esc_attr( $args['label_for'] ); ?>"
-				   type="checkbox"
-				   name="tsu_options[<?php echo esc_attr( $args['label_for'] ); ?>]"
+					type="checkbox"
+					name="tsu_options[<?php echo esc_attr( $args['label_for'] ); ?>]"
 					<?php echo $checked; // WPCS: XSS okay. ?>
 			>
 			<?php echo esc_html( __( 'Allow recursive scheduling', 'tao-scheduleupdate-td' ) ); ?>
@@ -218,7 +218,7 @@ class TAO_ScheduleUpdate_Options {
 
 		// show error/update messages.
 		settings_errors( 'tsu_messages' );
-?>
+		?>
 		<div class="wrap">
 			<h1><?php echo esc_html( get_admin_page_title() ); ?></h1>
 			<form action="options.php" method="post">
@@ -231,7 +231,6 @@ class TAO_ScheduleUpdate_Options {
 		</div>
 		<?php
 	}
-
 }
 
 add_action( 'admin_init', array( 'TAO_ScheduleUpdate_Options', 'init' ) );
