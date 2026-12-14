@@ -1,0 +1,15 @@
+<?xml version="1.0"?>
+<phpunit bootstrap="tests/bootstrap.php" colors="true" cacheDirectory="quality-reports/cache"
+         failOnEmptyTestSuite="true" failOnRisky="true" failOnWarning="true"
+         failOnNotice="true" failOnDeprecation="true" failOnSkipped="true">
+    <testsuites>
+        <testsuite name="unit"><directory>tests/Unit</directory></testsuite>
+        <testsuite name="integration"><directory>tests/Integration</directory></testsuite>
+    </testsuites>
+    <source>
+        <include>
+            <file>tao-schedule-update.php</file>
+            <file>options.php</file>
+        </include>
+    </source>
+</phpunit>

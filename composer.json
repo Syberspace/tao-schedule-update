@@ -10,6 +10,7 @@
         "phpcompatibility/phpcompatibility-paragonie": "^2.0@alpha",
         "phpcompatibility/phpcompatibility-wp": "^3.0@alpha",
         "phpstan/phpstan": "^2.1",
+        "phpunit/phpunit": "^12.5",
         "szepeviktor/phpstan-wordpress": "^2.0",
         "wp-coding-standards/wpcs": "^3.4"
     },
@@ -21,6 +22,10 @@
         "sort-packages": true
     },
     "scripts": {
+        "test": "phpunit",
+        "test:unit": "phpunit --testsuite unit",
+        "test:integration": "phpunit --testsuite integration",
+        "test:coverage": "phpunit --path-coverage --coverage-clover quality-reports/clover.xml --coverage-html quality-reports/html --coverage-text",
         "lint": ["@php tests/ci/check-database-api.php", "phpcs -s"],
         "lint:fix": "phpcbf",
         "compat": "phpcs -s --standard=PHPCompatibilityWP --runtime-set testVersion 8.3- --extensions=php tao-schedule-update.php options.php tests",
