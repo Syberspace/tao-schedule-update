@@ -48,6 +48,10 @@ A successful run reaches the legacy cron and KSES check. The suite simulates cro
 - The load_pubdate AJAX action expects postid and an _ajax_nonce generated for load_pubdate. The editor exposes this as TAOScheduleUpdate.nonce.
 - New copies track the original metadata keys so removing a copied field can remove it from the original. For legacy copies, destination-only fields are retained. The plugin excludes workflow, lock, trash and history keys. Rollback uses WordPress APIs and cannot undo arbitrary side effects of third-party hooks.
 
+### Publishing lock
+
+Manual and cron publication use the WordPress `WP_Upgrader::create_lock()` and `release_lock()` APIs. Copies of the same original share a lock. Core recovers abandoned locks after one hour. A worker that reaches the timeout skips release because a later worker may hold the lock. Publication must finish within that hour to guarantee exclusion. Transients can expire early and lack an atomic create-if-absent operation.
+
 ### GitHub Actions
 
 The Plugin tests workflow runs on pushes, pull requests, manual dispatch and daily at 03:27 UTC. GitHub enables scheduled runs and manual dispatch once the workflow is on the default branch. Each job checks PHP and JavaScript syntax, installs a disposable WordPress site, activates the plugin and runs the regression suite. A missing completion message fails the job even if WordPress exits with status zero.

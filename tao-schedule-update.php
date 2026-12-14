@@ -742,26 +742,18 @@ class TAO_ScheduleUpdate {
 
 	/** Serialize copies targeting the same original, including across PHP workers. */
 	public static function publish_post( $post_id ) {
-		global $wpdb;
 		$copy = $post_id ? get_post( $post_id ) : null;
 		$original = $copy ? self::original( $copy ) : null;
 		if ( ! $original || self::$_tao_publish_status !== $copy->post_status ) {
 			return false;
 		}
 
-		// Use the unique option name directly, bypassing non-atomic cache checks.
+		// Cron does not normally load the admin lock API. Transients cannot
+		// atomically reserve a missing key and can disappear before expiry.
+		require_once ABSPATH . 'wp-admin/includes/class-wp-upgrader.php';
 		$key = '_tao_sc_lock_' . $original->ID;
-		$token = time() . ':' . wp_generate_uuid4();
-		$table = $wpdb->options;
-		$wpdb->query( $wpdb->prepare(
-			"DELETE FROM $table WHERE option_name = %s AND option_value < %s",
-			$key, (string) ( time() - HOUR_IN_SECONDS )
-		) );
-		$locked = $wpdb->query( $wpdb->prepare(
-			"INSERT IGNORE INTO $table (option_name, option_value, autoload) VALUES (%s, %s, 'no')",
-			$key, $token
-		) );
-		if ( 1 !== $locked ) {
+		$expires = time() + HOUR_IN_SECONDS;
+		if ( ! WP_Upgrader::create_lock( $key, HOUR_IN_SECONDS ) ) {
 			return false;
 		}
 		try {
@@ -789,9 +781,10 @@ class TAO_ScheduleUpdate {
 			}
 			return self::apply_update( $post, $orig );
 		} finally {
-			$wpdb->query( $wpdb->prepare(
-				"DELETE FROM $table WHERE option_name = %s AND option_value = %s", $key, $token
-			) );
+			// After timeout another worker may already own the lock.
+			if ( time() < $expires ) {
+				WP_Upgrader::release_lock( $key );
+			}
 		}
 	}
 
