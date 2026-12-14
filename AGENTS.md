@@ -3,7 +3,7 @@
 ## Working on Phase 1
 
 - Use `Syberspace/tao-schedule-update` and branch `modernization/wordpress-7.2`, based on version 1.15. Keep commits focused. Leave `master` unchanged and avoid opening pull requests or publishing releases unless the maintainer requests it.
-- Keep modernization notes here. Both public readmes retain their version 1.15 contents. Phase 1 requires WordPress 6.8 and PHP 8.3 at minimum and has been tested through WordPress 7.2.
+- Keep modernization notes here. Keep readme.txt at version 1.15. The README.md coverage badges are snapshots. Refresh both percentages and run links together from successful GitHub Actions runs when coverage changes. Phase 1 requires WordPress 6.8 and PHP 8.3 at minimum and has been tested through WordPress 7.2.
 - Preserve the MIT license, existing identifiers, settings, hooks and filters. Use common WordPress API functions. Avoid direct SQL, internal core classes and new runtime dependencies.
 - Add regression coverage for significant fixes. Make routine implementation decisions independently and ask the maintainer about consequential architectural, behavioral or design changes.
 
