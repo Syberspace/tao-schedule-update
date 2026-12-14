@@ -21,7 +21,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        scenario: [classic, gutenberg, concurrency, cron]
+        scenario: [classic, gutenberg, concurrency, cron, redirects]
     steps:
       - uses: actions/checkout@v4
         with:
@@ -30,7 +30,7 @@ jobs:
         with:
           scenario: ${{ matrix.scenario }}
       - name: Exercise publishing
-        if: matrix.scenario == 'concurrency' || matrix.scenario == 'cron'
+        if: matrix.scenario == 'redirects' || matrix.scenario == 'concurrency' || matrix.scenario == 'cron'
         run: bash tests/ci/workers.sh "${{ matrix.scenario }}"
       - name: Exercise the editor in Chromium
         if: matrix.scenario == 'classic' || matrix.scenario == 'gutenberg'

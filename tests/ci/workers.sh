@@ -8,6 +8,10 @@ worker() {
 
 worker seed
 case "$1" in
+  redirects)
+    worker redirect-create
+    worker redirect-publish
+    ;;
   concurrency)
     worker owner &
     owner=$!
