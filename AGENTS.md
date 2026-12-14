@@ -81,3 +81,7 @@ Use PHP 8.4 with Composer 2 and Node.js 24 for development tools. Run `composer 
 - Run `actionlint`, `shellcheck tests/ci/*.sh` and `git diff --check` before pushing. The database guard scans root plugin PHP files for direct database API usage and common SQL patterns. Review changes manually too, especially if introducing new source paths.
 - The Code quality workflow runs five required jobs on pushes and pull requests. Read findings in each job log. Available PHP and JavaScript fix patches are kept for seven days. Inspect the patch first. For a PHP patch, run `patch --dry-run -p0 < phpcbf.diff`, then `patch -p0 < phpcbf.diff`. For JavaScript use `git apply --check eslint.diff` before `git apply eslint.diff`.
 - Daily (04:17 UTC) and manually dispatched Composer and npm audits are advisory once the workflow is on the default branch. Run `composer audit --locked` and `npm audit --package-lock-only` locally.
+
+## Upstream synchronization filters (PR #39)
+
+Both `TAO_ScheduleUpdate\can_copy_metadata` and `TAO_ScheduleUpdate\can_copy_taxonomy` receive the current boolean decision, key or taxonomy name, source post ID and destination post ID. Return false to exclude a field or taxonomy. The source is the live post on initial copy and the scheduled copy at publication. Exclusions apply before writes and rollback tracking. Only included metadata enters a new copy’s deletion baseline. Keep built-in workflow exclusions mandatory. WordPress may still assign default terms on insertion or reapply existing categories on save.

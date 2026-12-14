@@ -614,11 +614,9 @@ class TAO_ScheduleUpdate {
 			return false;
 		}
 
-		// Record which fields existed so later additions on the original survive.
-		$keys = array_keys( self::metadata( $post->ID ) );
+		$undo = array();
 		if ( ! add_post_meta( $new_post_id, self::$_tao_publish_status . '_original', $original, true )
-			|| ! add_post_meta( $new_post_id, '_tao_sc_meta_keys', wp_slash( $keys ), true )
-			|| ! self::copy_meta_and_terms( $post->ID, $new_post_id ) ) {
+			|| ! self::sync( $post->ID, $new_post_id, $undo, true ) ) {
 			wp_delete_post( $new_post_id, true );
 			return false;
 		}
@@ -685,15 +683,15 @@ class TAO_ScheduleUpdate {
 	}
 
 	/**
-	 * Read fields and every taxonomy before writing.
+	 * Read fields and selected taxonomies before writing.
 	 *
-	 * @param int    $id Post ID.
-	 * @param string $type Post type.
+	 * @param int   $id Post ID.
+	 * @param array $taxonomies Taxonomy names.
 	 * @return array|false
 	 */
-	private static function snapshot( $id, $type ) {
+	private static function snapshot( $id, $taxonomies ) {
 		$terms = array();
-		foreach ( get_object_taxonomies( $type ) as $taxonomy ) {
+		foreach ( $taxonomies as $taxonomy ) {
 			$ids = wp_get_object_terms(
 				$id,
 				$taxonomy,
@@ -747,16 +745,42 @@ class TAO_ScheduleUpdate {
 	 * @param int   $from Source ID.
 	 * @param int   $to Destination ID.
 	 * @param array $undo Previous values, passed by reference.
+	 * @param bool  $creating Record the deletion baseline for a new copy.
 	 * @return bool
 	 */
-	private static function sync( $from, $to, &$undo ) {
+	private static function sync( $from, $to, &$undo, $creating = false ) {
 		if ( (int) $from <= 0 || (int) $to <= 0 || (int) $from === (int) $to || ! get_post_type( $from )
 			|| get_post_type( $from ) !== get_post_type( $to ) ) {
 			return false;
 		}
-		$source = self::snapshot( $from, get_post_type( $from ) );
-		$dest   = self::snapshot( $to, get_post_type( $to ) );
+		$taxonomies = array();
+		foreach ( get_object_taxonomies( get_post_type( $from ) ) as $taxonomy ) {
+			/** Filter whether to synchronize this taxonomy from the source ID to the destination ID. */
+			if ( apply_filters( 'TAO_ScheduleUpdate\\can_copy_taxonomy', true, $taxonomy, (int) $from, (int) $to ) ) { // phpcs:ignore WordPress.NamingConventions.ValidHookName -- Upstream filter name.
+				$taxonomies[] = $taxonomy;
+			}
+		}
+		$source = self::snapshot( $from, $taxonomies );
+		$dest   = self::snapshot( $to, $taxonomies );
 		if ( ! $source || ! $dest ) {
+			return false;
+		}
+		// Legacy copies have no baseline. Never infer deletions for them.
+		if ( get_post_status( $to ) !== self::$_tao_publish_status ) {
+			foreach ( (array) get_post_meta( $from, '_tao_sc_meta_keys', true ) as $key ) {
+				if ( is_scalar( $key ) && isset( $dest['fields'][ $key ] ) ) {
+					$source['fields'][ $key ] ??= array();
+				}
+			}
+		}
+		foreach ( array_keys( $source['fields'] ) as $key ) {
+			/** Filter whether this key may be copied or deleted on the destination. */
+			if ( ! apply_filters( 'TAO_ScheduleUpdate\\can_copy_metadata', true, (string) $key, (int) $from, (int) $to ) ) { // phpcs:ignore WordPress.NamingConventions.ValidHookName -- Upstream filter name.
+				unset( $source['fields'][ $key ] );
+			}
+		}
+		// Only keys eligible at creation can later imply a deletion.
+		if ( $creating && ! add_post_meta( $to, '_tao_sc_meta_keys', wp_slash( array_keys( $source['fields'] ) ), true ) ) {
 			return false;
 		}
 		$undo = array(
@@ -772,14 +796,6 @@ class TAO_ScheduleUpdate {
 			if ( is_wp_error( $result ) || count( $result ) !== count( $ids ) ) {
 				self::restore( $to, $undo );
 				return false;
-			}
-		}
-		// Legacy copies have no baseline. Never infer deletions for them.
-		if ( get_post_status( $to ) !== self::$_tao_publish_status ) {
-			foreach ( (array) get_post_meta( $from, '_tao_sc_meta_keys', true ) as $key ) {
-				if ( is_scalar( $key ) && isset( $dest['fields'][ $key ] ) ) {
-					$source['fields'][ $key ] ??= array();
-				}
 			}
 		}
 		foreach ( $source['fields'] as $key => $values ) {

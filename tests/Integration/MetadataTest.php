@@ -1,5 +1,36 @@
 <?php
 final class MetadataTest extends ScheduledUpdateTestCase {
+	public function test_creation_filter_excludes_keys_from_the_deletion_baseline(): void {
+		add_post_meta( $this->original, 'live', 'keep' );
+		$this->hook( 'TAO_ScheduleUpdate\can_copy_metadata', function ( $allow, $key, $from, $to ) {
+			self::assertNotSame( $from, $to );
+			return $allow && ( $this->original !== $from || 'live' !== $key );
+		}, 4 );
+		$copy = $this->createCopy();
+		self::assertFalse( metadata_exists( 'post', $copy, 'live' ) );
+		self::assertNotContains( 'live', get_post_meta( $copy, '_tao_sc_meta_keys', true ) );
+		self::assertSame( $this->original, TAO_ScheduleUpdate::publish_post( $copy ) );
+		self::assertSame( 'keep', get_post_meta( $this->original, 'live', true ) );
+	}
+
+	public function test_publication_filter_blocks_replacement_and_tracked_deletion(): void {
+		foreach ( [ 'replace', 'remove', 'normal' ] as $key ) {
+			add_post_meta( $this->original, $key, 'live' );
+		}
+		$copy = $this->createCopy();
+		delete_post_meta( $copy, 'remove' );
+		update_post_meta( $copy, 'replace', 'edited' );
+		update_post_meta( $copy, 'normal', 'edited' );
+		$this->hook( 'TAO_ScheduleUpdate\can_copy_metadata', function ( $allow, $key, $from, $to ) use ( $copy ) {
+			self::assertSame( [ $copy, $this->original ], [ $from, $to ] );
+			return $allow && 'normal' === $key;
+		}, 4 );
+		self::assertSame( $this->original, TAO_ScheduleUpdate::publish_post( $copy ) );
+		self::assertSame( 'live', get_post_meta( $this->original, 'replace', true ) );
+		self::assertSame( 'live', get_post_meta( $this->original, 'remove', true ) );
+		self::assertSame( 'edited', get_post_meta( $this->original, 'normal', true ) );
+	}
+
 	public function test_incomplete_copy_is_removed_when_pointer_write_fails(): void {
 		$this->hook( 'add_post_metadata', static function ( $pre, $id, $key ) use ( &$partial ) {
 			if ( 'tao_sc_publish_original' === $key ) {
