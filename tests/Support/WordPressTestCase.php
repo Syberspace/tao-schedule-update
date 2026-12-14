@@ -60,6 +60,16 @@ abstract class WordPressTestCase extends TestCase {
 	}
 
 	protected function prepareOriginal(): void {}
+	protected function renderHtml( callable $render ): string {
+		ob_start();
+		try {
+			$render();
+			return ob_get_contents();
+		} finally {
+			ob_end_clean();
+		}
+	}
+
 
 	protected function createCopy(): int {
 		$id = TAO_ScheduleUpdate::create_publishing_post( get_post( $this->original ) );
@@ -68,7 +78,7 @@ abstract class WordPressTestCase extends TestCase {
 		return $id;
 	}
 
-	private function trackPost( int $id ): void {
+	protected function trackPost( int $id ): void {
 		$this->cleanup[] = static function () use ( $id ) {
 			wp_clear_scheduled_hook( 'tao_publish_post', [ 'ID' => $id ] );
 			wp_delete_post( $id, true );
