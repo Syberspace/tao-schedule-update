@@ -25,17 +25,6 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-          fetch-depth: ${{ matrix.wordpress == '7.2' && matrix.php == '8.4' && matrix.database == 'mysql:8.4' && '0' || '1' }}
-      - name: Identify changed plugin lines for coverage
-        if: matrix.wordpress == '7.2' && matrix.php == '8.4' && matrix.database == 'mysql:8.4'
-        env:
-          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
-        run: |
-          mkdir -p quality-reports
-          if [[ -z "$BASE" || "$BASE" =~ ^0+$ ]] || ! git rev-parse --verify "$BASE^{commit}" >/dev/null 2>&1; then
-            BASE=$(git merge-base HEAD origin/master)
-          fi
-          git diff --unified=0 "$BASE" HEAD -- options.php tao-schedule-update.php > quality-reports/plugin.diff
       - uses: ./.github/actions/wordpress
         with:
           wordpress: ${{ matrix.wordpress }}
