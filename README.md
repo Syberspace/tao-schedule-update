@@ -47,3 +47,7 @@ A successful run reaches the legacy cron and KSES check. The suite simulates cro
 - Manual publication requires permission to edit both posts and publish that post type. Cron rechecks the copy author and recorded last editor. A failed one-shot event leaves the copy available for inspection and manual rescheduling.
 - The load_pubdate AJAX action expects postid and an _ajax_nonce generated for load_pubdate. The editor exposes this as TAOScheduleUpdate.nonce.
 - New copies track the original metadata keys so removing a copied field can remove it from the original. For legacy copies, destination-only fields are retained. The plugin excludes workflow, lock, trash and history keys. Rollback uses WordPress APIs and cannot undo arbitrary side effects of third-party hooks.
+
+### GitHub Actions
+
+The Plugin tests workflow runs on pushes, pull requests and manual dispatch. Each job installs an isolated MySQL 8.4 site, checks PHP and JavaScript syntax, activates the plugin and runs the regression suite. It covers WordPress 6.8 with PHP 8.3 and WordPress 7.2 with PHP 8.3 through 8.6. A missing completion message fails the job even if WordPress exits with status zero.

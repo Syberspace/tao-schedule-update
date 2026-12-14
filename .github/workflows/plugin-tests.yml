@@ -1,0 +1,82 @@
+name: Plugin tests
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  integration:
+    name: WordPress ${{ matrix.wordpress }} / PHP ${{ matrix.php }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        wordpress: ['7.2']
+        php: ['8.3', '8.4', '8.5', '8.6']
+        include:
+          - wordpress: '6.8'
+            php: '8.3'
+
+    services:
+      mysql:
+        image: mysql:8.4
+        env:
+          MYSQL_ROOT_PASSWORD: local-root
+          MYSQL_DATABASE: wordpress
+          MYSQL_USER: wordpress
+          MYSQL_PASSWORD: local-test
+        ports:
+          - 3306/tcp
+        options: >-
+          --health-cmd="mysqladmin ping -h 127.0.0.1"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=20
+
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: ${{ matrix.php }}
+          extensions: mysqli
+          tools: wp-cli
+          coverage: none
+
+      - name: Check PHP and JavaScript syntax
+        run: |
+          for file in *.php tests/*.php; do php -l "$file"; done
+          node --check js/publish-datepicker.js
+
+      - name: Install disposable WordPress site and activate plugin
+        env:
+          DB_PORT: ${{ job.services.mysql.ports['3306'] }}
+          WP_VERSION: ${{ matrix.wordpress }}
+        run: |
+          mkdir "$RUNNER_TEMP/wordpress"
+          cd "$RUNNER_TEMP/wordpress"
+          wp core download --version="$WP_VERSION"
+          wp config create --dbname=wordpress --dbuser=wordpress --dbpass=local-test \
+            --dbhost="127.0.0.1:$DB_PORT" --skip-salts
+          wp config set WP_DEBUG true --raw
+          wp config set DISABLE_WP_CRON true --raw
+          wp core install --url=http://example.test --title=Tests --admin_user=admin \
+            --admin_password="$(openssl rand -hex 24)" --admin_email=admin@example.test --skip-email
+          cp -R "$GITHUB_WORKSPACE" wp-content/plugins/tao-schedule-update
+          wp plugin activate tao-schedule-update
+          wp plugin is-active tao-schedule-update
+
+      - name: Run regression suite
+        shell: bash
+        run: |
+          cd "$RUNNER_TEMP/wordpress"
+          php wp-content/plugins/tao-schedule-update/tests/regression.php | tee "$RUNNER_TEMP/results"
+          # WordPress can exit successfully during bootstrap without reaching the tests.
+          grep -Fxq 'TAO regression suite complete' "$RUNNER_TEMP/results"

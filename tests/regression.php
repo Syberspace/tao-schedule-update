@@ -190,3 +190,5 @@ expect_tao( get_post( $copy ), 'cron rejects revoked publishing authority' );
 delete_post_meta( $copy, '_edit_last' );
 do_action_ref_array( 'tao_publish_post', array( 'ID' => $copy ) );
 expect_tao( ! get_post( $copy ) && $kses === has_filter( 'content_save_pre', 'wp_filter_post_kses' ), 'legacy cron arguments and KSES policy' );
+
+echo "TAO regression suite complete\n";
