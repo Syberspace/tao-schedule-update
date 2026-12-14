@@ -1,0 +1,47 @@
+name: Disposable WordPress site
+description: Install WordPress, activate TAO and optionally run the regression suite.
+inputs:
+  wordpress:
+    description: WordPress series or nightly
+    default: '7.2'
+  php:
+    description: PHP version
+    default: '8.4'
+  database:
+    description: Database container tag or sqlite
+    default: mysql:8.4
+  scenario:
+    description: Optional integration scenario
+    default: regression
+runs:
+  using: composite
+  steps:
+    - uses: shivammathur/setup-php@v2
+      with:
+        php-version: ${{ inputs.php }}
+        extensions: mysqli, pdo_sqlite, sqlite3, ${{ inputs.scenario == 'redis' && 'redis' || inputs.scenario == 'memcached' && 'memcached' || 'mbstring' }}
+        tools: wp-cli
+        coverage: none
+
+    - name: Check PHP and JavaScript syntax
+      shell: bash
+      run: |
+        for file in *.php tests/*.php tests/ci/*.php; do php -l "$file"; done
+        node --check js/publish-datepicker.js
+        node --check tests/ci/editor.mjs
+
+    - name: Install disposable WordPress site and activate plugin
+      shell: bash
+      env:
+        WP_VERSION: ${{ inputs.wordpress }}
+        DATABASE: ${{ inputs.database }}
+        SCENARIO: ${{ inputs.scenario }}
+      run: bash tests/ci/install.sh
+
+    - name: Run regression suite
+      if: inputs.scenario == 'regression'
+      shell: bash
+      run: |
+        cd "$RUNNER_TEMP/wordpress"
+        php "$GITHUB_WORKSPACE/tests/regression.php" | tee "$RUNNER_TEMP/results"
+        grep -Fxq 'TAO regression suite complete' "$RUNNER_TEMP/results"

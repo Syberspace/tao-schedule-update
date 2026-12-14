@@ -1,101 +1,32 @@
-name: Plugin tests
-
-on:
-  push:
-  pull_request:
-  workflow_dispatch:
-  schedule:
-    - cron: '27 3 * * *'
-
+name: Core compatibility
+on: [push, pull_request, workflow_dispatch]
 permissions:
   contents: read
 
 jobs:
   integration:
-    name: WordPress ${{ matrix.wordpress }} / PHP ${{ matrix.php }} / ${{ matrix.database }}${{ matrix.experimental && ' (advisory)' || '' }}
-    continue-on-error: ${{ matrix.experimental == true }}
+    name: WordPress ${{ matrix.wordpress }} / PHP ${{ matrix.php }} / ${{ matrix.database }}
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     strategy:
       fail-fast: false
       matrix:
         wordpress: ['6.8', '6.9', '7.0', '7.1', '7.2']
-        database: ['mysql:8.4']
+        database: ['mysql:8.4', 'mariadb:11.4']
         php: ['8.3', '8.4', '8.5', '8.6']
-        include:
-          # Core compatibility table: https://make.wordpress.org/core/handbook/references/php-compatibility-and-wordpress-versions/
-          - { wordpress: '6.8', php: '8.5', experimental: true }
-          - { wordpress: '6.8', php: '8.6', experimental: true }
-          - { wordpress: '6.9', php: '8.6', experimental: true }
-          - { wordpress: '7.0', php: '8.6', experimental: true }
-          - { wordpress: '7.1', php: '8.6', experimental: true }
-          - { wordpress: '6.8', php: '8.3', database: 'mariadb:11.4' }
-          - { wordpress: '7.2', php: '8.6', database: 'mariadb:11.4' }
-          - { wordpress: 'nightly', php: '8.6', database: 'mysql:8.4', experimental: true }
-
-    services:
-      mysql:
-        image: ${{ matrix.database }}
-        env:
-          MYSQL_ROOT_PASSWORD: local-root
-          MYSQL_DATABASE: wordpress
-          MYSQL_USER: wordpress
-          MYSQL_PASSWORD: local-test
-        ports:
-          - 3306/tcp
-        options: >-
-          --health-cmd="${{ startsWith(matrix.database, 'mariadb:') && 'healthcheck.sh --connect --innodb_initialized' || 'mysqladmin ping -h 127.0.0.1' }}"
-          --health-interval=5s
-          --health-timeout=5s
-          --health-retries=20
-
+        # Unsupported core pairs run as advisory jobs in extended.yml.
+        exclude:
+          - { wordpress: '6.8', php: '8.5' }
+          - { wordpress: '6.8', php: '8.6' }
+          - { wordpress: '6.9', php: '8.6' }
+          - { wordpress: '7.0', php: '8.6' }
+          - { wordpress: '7.1', php: '8.6' }
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-
-      - uses: shivammathur/setup-php@v2
+      - uses: ./.github/actions/wordpress
         with:
-          php-version: ${{ matrix.php }}
-          extensions: mysqli
-          tools: wp-cli
-          coverage: none
-
-      - name: Check PHP and JavaScript syntax
-        run: |
-          for file in *.php tests/*.php; do php -l "$file"; done
-          node --check js/publish-datepicker.js
-
-      - name: Install disposable WordPress site and activate plugin
-        env:
-          DB_PORT: ${{ job.services.mysql.ports['3306'] }}
-          WP_VERSION: ${{ matrix.wordpress }}
-        run: |
-          mkdir "$RUNNER_TEMP/wordpress"
-          cd "$RUNNER_TEMP/wordpress"
-          if [[ "$WP_VERSION" != nightly ]]; then
-            WP_VERSION=$(curl -fsSL --retry 3 https://api.wordpress.org/core/stable-check/1.0/ |
-              jq -er --arg series "$WP_VERSION" '
-                keys | map(select(test("^[0-9]+[.][0-9]+([.][0-9]+)?$")) |
-                  select(. == $series or startswith($series + "."))) |
-                max_by(split(".") | map(tonumber))')
-          fi
-          wp core download --version="$WP_VERSION"
-          wp core version
-          wp config create --dbname=wordpress --dbuser=wordpress --dbpass=local-test \
-            --dbhost="127.0.0.1:$DB_PORT" --skip-salts
-          wp config set WP_DEBUG true --raw
-          wp config set DISABLE_WP_CRON true --raw
-          wp core install --url=http://example.test --title=Tests --admin_user=admin \
-            --admin_password="$(openssl rand -hex 24)" --admin_email=admin@example.test --skip-email
-          cp -R "$GITHUB_WORKSPACE" wp-content/plugins/tao-schedule-update
-          wp plugin activate tao-schedule-update
-          wp plugin is-active tao-schedule-update
-
-      - name: Run regression suite
-        shell: bash
-        run: |
-          cd "$RUNNER_TEMP/wordpress"
-          php wp-content/plugins/tao-schedule-update/tests/regression.php | tee "$RUNNER_TEMP/results"
-          # WordPress can exit successfully during bootstrap without reaching the tests.
-          grep -Fxq 'TAO regression suite complete' "$RUNNER_TEMP/results"
+          wordpress: ${{ matrix.wordpress }}
+          php: ${{ matrix.php }}
+          database: ${{ matrix.database }}

@@ -1,0 +1,67 @@
+name: Extended compatibility
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '27 3 * * *'
+  push:
+    paths:
+      - '.github/workflows/extended.yml'
+      - '.github/actions/wordpress/**'
+      - 'tests/ci/install.sh'
+      - 'tests/ci/integrations.*'
+      - 'tests/ci/worker*'
+permissions:
+  contents: read
+
+jobs:
+  advisory:
+    name: Advisory WP ${{ matrix.pair.wordpress }} / PHP ${{ matrix.pair.php }} / ${{ matrix.database }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    continue-on-error: true
+    strategy:
+      fail-fast: false
+      matrix:
+        database: ['mysql:8.4', 'mariadb:11.4']
+        pair:
+          - { wordpress: '6.8', php: '8.5' }
+          - { wordpress: '6.8', php: '8.6' }
+          - { wordpress: '6.9', php: '8.6' }
+          - { wordpress: '7.0', php: '8.6' }
+          - { wordpress: '7.1', php: '8.6' }
+          - { wordpress: nightly, php: '8.6' }
+        include:
+          - { database: 'mysql:8.0', pair: { wordpress: '6.8', php: '8.3' } }
+          - { database: 'mysql:8.0', pair: { wordpress: '7.2', php: '8.6' } }
+          - { database: 'mariadb:10.11', pair: { wordpress: '6.8', php: '8.3' } }
+          - { database: 'mariadb:10.11', pair: { wordpress: '7.2', php: '8.6' } }
+          - { database: 'mariadb:11.8', pair: { wordpress: '6.8', php: '8.3' } }
+          - { database: 'mariadb:11.8', pair: { wordpress: '7.2', php: '8.6' } }
+          - { database: sqlite, pair: { wordpress: '7.2', php: '8.4' } }
+          - { database: sqlite, pair: { wordpress: nightly, php: '8.6' } }
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/wordpress
+        with:
+          wordpress: ${{ matrix.pair.wordpress }}
+          php: ${{ matrix.pair.php }}
+          database: ${{ matrix.database }}
+
+  integrations:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        scenario: [redis, memcached, multisite, localization, custom-post-type, acf, woocommerce]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/wordpress
+        with:
+          scenario: ${{ matrix.scenario }}
+      - name: Test integration
+        run: bash tests/ci/integrations.sh "${{ matrix.scenario }}"

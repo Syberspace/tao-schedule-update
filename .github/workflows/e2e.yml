@@ -1,0 +1,36 @@
+name: End-to-end tests
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '47 3 * * *'
+  push:
+    paths:
+      - '.github/workflows/e2e.yml'
+      - '.github/actions/wordpress/**'
+      - 'tests/ci/install.sh'
+      - 'tests/ci/editor.*'
+      - 'tests/ci/worker*'
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        scenario: [classic, gutenberg, concurrency, cron]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/wordpress
+        with:
+          scenario: ${{ matrix.scenario }}
+      - name: Exercise publishing
+        if: matrix.scenario == 'concurrency' || matrix.scenario == 'cron'
+        run: bash tests/ci/workers.sh "${{ matrix.scenario }}"
+      - name: Exercise the editor in Chromium
+        if: matrix.scenario == 'classic' || matrix.scenario == 'gutenberg'
+        run: bash tests/ci/editor.sh "${{ matrix.scenario }}"
