@@ -1,0 +1,157 @@
+name: Code quality
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+  schedule:
+    - cron: '17 4 * * *'
+
+permissions:
+  contents: read
+
+jobs:
+  checks:
+    if: github.event_name != 'schedule'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        check: [standards, compatibility, analysis, javascript, automation]
+    name: Quality / ${{ matrix.check }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+
+      - uses: shivammathur/setup-php@v2
+        if: matrix.check != 'javascript' && matrix.check != 'automation'
+        with:
+          php-version: '8.4'
+          tools: composer:v2
+          coverage: none
+
+      - name: Validate and install locked PHP tools
+        if: matrix.check != 'javascript' && matrix.check != 'automation'
+        run: |
+          composer validate --strict
+          composer install --no-interaction --no-progress --prefer-dist
+
+      - uses: actions/setup-node@v6
+        if: matrix.check == 'javascript'
+        with:
+          node-version: '24'
+          cache: npm
+
+      - name: Install locked JavaScript tools
+        if: matrix.check == 'javascript'
+        run: npm ci --ignore-scripts --no-audit --no-fund
+
+      - name: Install actionlint
+        if: matrix.check == 'automation'
+        run: GOBIN="$RUNNER_TEMP" go install github.com/rhysd/actionlint/cmd/actionlint@v1.7.9
+
+      - name: Run checks
+        shell: bash
+        env:
+          CHECK: ${{ matrix.check }}
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          mkdir -p quality-reports
+          case "$CHECK" in
+            standards)
+              php tests/ci/check-database-api.php 2>&1 | tee quality-reports/database.txt
+              vendor/bin/phpcs -s --report=full --report-json=quality-reports/phpcs.json --report-diff=quality-reports/phpcbf.diff | tee quality-reports/phpcs.txt
+              ;;
+            compatibility) composer compat -- --report=full --report-json=quality-reports/phpcs.json 2>&1 | tee quality-reports/compatibility.txt ;;
+            analysis) composer analyse -- --error-format=github 2>&1 | tee quality-reports/phpstan.txt ;;
+            javascript) npm run lint 2>&1 | tee quality-reports/eslint.txt ;;
+            automation)
+              "$RUNNER_TEMP/actionlint" -color=false | tee quality-reports/actionlint.txt
+              shellcheck tests/ci/*.sh | tee quality-reports/shellcheck.txt
+              if ! git rev-parse --verify --quiet "${BASE:-invalid}^{commit}" >/dev/null; then
+                BASE=$(git merge-base origin/master HEAD)
+              fi
+              git diff --check "$BASE" HEAD | tee quality-reports/whitespace.txt
+              ;;
+          esac
+
+      - name: Annotate coding and compatibility findings
+        if: failure() && hashFiles('quality-reports/phpcs.json') != ''
+        run: |
+          jq -r '
+            .files | to_entries[] | .key as $file | .value.messages[] |
+            (.message | gsub("%"; "%25") | gsub("\n"; "%0A") | gsub("\r"; "%0D")) as $text |
+            "::\(.type | ascii_downcase) file=\($file),line=\(.line),col=\(.column)::\(.source) \($text)"
+          ' quality-reports/phpcs.json
+
+      - name: Generate suggested JavaScript corrections
+        if: failure() && matrix.check == 'javascript'
+        run: |
+          mkdir -p quality-reports
+          npm run lint:fix || true
+          git diff -- js tests/ci/editor.mjs eslint.config.js > quality-reports/eslint.diff
+
+      - name: Summarize checks
+        if: always()
+        run: |
+          echo "### ${{ matrix.check }} — ${{ job.status }}" >> "$GITHUB_STEP_SUMMARY"
+          for file in quality-reports/*.txt; do
+            if [[ -s "$file" ]]; then
+              echo "#### $(basename "$file")" >> "$GITHUB_STEP_SUMMARY"
+              head -80 "$file" | sed 's/^/    /' >> "$GITHUB_STEP_SUMMARY"
+            fi
+          done
+
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: quality-${{ matrix.check }}
+          path: quality-reports/
+          retention-days: 7
+
+  audit:
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    name: Advisory dependency audit / ${{ matrix.tool }}
+    continue-on-error: true
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        tool: [composer, npm]
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: shivammathur/setup-php@v2
+        if: matrix.tool == 'composer'
+        with:
+          php-version: '8.4'
+          tools: composer:v2
+          coverage: none
+      - uses: actions/setup-node@v6
+        if: matrix.tool == 'npm'
+        with:
+          node-version: '24'
+      - name: Audit locked dependencies
+        shell: bash
+        run: |
+          if [[ '${{ matrix.tool }}' == composer ]]; then
+            composer audit --locked > audit.txt 2>&1
+          else
+            npm audit --package-lock-only > audit.txt 2>&1
+          fi
+      - name: Report advisories
+        if: always() && hashFiles('audit.txt') != ''
+        run: |
+          cat audit.txt
+          sed 's/^/    /' audit.txt >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: audit-${{ matrix.tool }}
+          path: audit.txt
+          retention-days: 7
