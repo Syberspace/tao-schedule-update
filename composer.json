@@ -21,7 +21,7 @@
         "sort-packages": true
     },
     "scripts": {
-        "lint": "phpcs -s",
+        "lint": ["@php tests/ci/check-database-api.php", "phpcs -s"],
         "lint:fix": "phpcbf",
         "compat": "phpcs -s --standard=PHPCompatibilityWP --runtime-set testVersion 8.3- --extensions=php tao-schedule-update.php options.php tests",
         "analyse": "phpstan analyse --memory-limit=512M --no-progress"

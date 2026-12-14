@@ -1,7 +1,10 @@
 includes:
     - vendor/szepeviktor/phpstan-wordpress/extension.neon
+    - phpstan-baseline.neon
 parameters:
     level: 5
+    # Hooks and concurrent workers can change data between WordPress reads.
+    rememberPossiblyImpureFunctionValues: false
     phpVersion: 80300
     paths:
         - options.php
